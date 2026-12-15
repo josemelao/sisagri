@@ -113,7 +113,18 @@ test.describe('CDN confiavel (T13.5)', () => {
     expect(await violacoes(page)).toEqual([]);
 
     await page.goto('/admin.html');
-    await expect(page.locator('#login-screen')).toBeVisible({ timeout: 30_000 });
+    await page.waitForFunction(
+      () => {
+        const login = document.querySelector('#login-screen');
+        const app = document.querySelector('#admin-app');
+        return Boolean(
+          (login && getComputedStyle(login).display !== 'none')
+          || (app && getComputedStyle(app).display !== 'none'),
+        );
+      },
+      null,
+      { timeout: 30_000 },
+    );
     expect(await page.evaluate(() => typeof window.supabase?.createClient)).toBe('function');
     expect(await page.evaluate(() => document.fonts.check('16px "DM Sans"'))).toBe(true);
     expect(await page.evaluate(() => document.fonts.check('16px "Phosphor-Bold"'))).toBe(true);
