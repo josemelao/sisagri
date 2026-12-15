@@ -14,6 +14,7 @@
  */
 
 /* global DB -- global real do db.js no contexto da pagina */
+import fs from 'node:fs';
 import { test, expect } from '@playwright/test';
 import { entrarAdmin, TEM_CREDENCIAIS } from './helpers/auth.mjs';
 
@@ -35,7 +36,32 @@ test.describe('painel admin', () => {
     await entrar(page, test);
 
     await expect(page.locator('#section-overview')).toHaveClass(/active/);
+    await expect(page.locator('#admin-db-status-text')).toContainText(/Atualizado às \d{2}:\d{2}/);
     expect(erros, `erros de JS no login: ${erros.join(' | ')}`).toEqual([]);
+  });
+
+  test('5b. export seguro: botao baixa snapshot publico sem PII', async ({ page }) => {
+    await entrar(page, test);
+
+    const botao = page.locator('button[data-acao="exportar-dados"]').first();
+    await expect(botao).toContainText('Baixar snapshot público (sem PII)');
+
+    const [download] = await Promise.all([
+      page.waitForEvent('download', { timeout: 30_000 }),
+      botao.click(),
+    ]);
+    const caminho = await download.path();
+    const conteudo = fs.readFileSync(caminho, 'utf8');
+
+    expect(conteudo).toContain('snapshot público — sem dados pessoais');
+    expect(conteudo).toContain('window.DADOS_INICIAIS =');
+    for (const proibido of [
+      '"cpf"', '"telefone"', '"email"', '"chassi"', '"renavam"',
+      '"escalaFerias"', '"layoutConfig"', '"publish_status"', '"arquivo_data"',
+      '"url_assinada"', 'object/sign/',
+    ]) {
+      expect(conteudo, `snapshot nao pode conter ${proibido}`).not.toContain(proibido);
+    }
   });
 
   test('6. listagem: abre um modulo e renderiza a secao', async ({ page }) => {

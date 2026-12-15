@@ -4956,6 +4956,8 @@ const AUDITORIA_ROTULOS_TABELA = {
   servicos: 'Serviços',
   sistemas: 'Sistemas',
   veiculos: 'Veículos',
+  app_admins: 'Usuários e permissões',
+  app_seguranca: 'Configurações de segurança',
 };
 
 const AUDITORIA_OPERACOES = {

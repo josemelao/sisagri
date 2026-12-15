@@ -1779,7 +1779,11 @@ function _habilitarPrevia(habilitar) {
    SUPABASE_TABLES (supabase/migrations/0016_audit_log.sql). Aqui so existe
    leitura, para a tela "Historico" do admin. Nada de escrita pelo cliente.
    ============================================================ */
-const AUDITORIA_TABELAS = Object.values(SUPABASE_TABLES);
+const AUDITORIA_TABELAS = [
+  ...Object.values(SUPABASE_TABLES),
+  'app_admins',
+  'app_seguranca',
+];
 // Teto de leitura da tela de Historico. A busca e a paginacao sao no cliente,
 // entao tudo que passa disso fica invisivel para a busca (ver PENDENTE no
 // handoff: quando o dono relatar "nao acha registro antigo", propor a busca

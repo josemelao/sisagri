@@ -155,6 +155,8 @@ test.describe('app publico', () => {
     await expect(page.locator('#nav-relatorios')).toBeVisible();
     await expect(page.locator('#dash-escala')).toBeVisible();
     await expect(page.locator('#dash-acesso')).toBeVisible();
+    await expect(page.locator('#db-freshness')).toBeVisible();
+    await expect(page.locator('#db-freshness-text')).toContainText(/Atualizado às \d{2}:\d{2}/);
 
     await page.locator('#auth-sair').click();
     await expect(page.locator('#login-overlay')).toBeVisible({ timeout: 30_000 });

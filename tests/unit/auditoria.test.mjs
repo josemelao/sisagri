@@ -76,12 +76,18 @@ function instalarCliente(resposta = { data: [], error: null }) {
 
 test('_normalizarFiltrosAuditoria: tabela fora da allowlist e ignorada', () => {
   const normalizar = ambiente.h.get('_normalizarFiltrosAuditoria');
-  assert.equal(normalizar({ tabela: 'app_admins' }).tabela, '');
+  assert.equal(normalizar({ tabela: 'audit_log' }).tabela, '');
 });
 
 test('_normalizarFiltrosAuditoria: aceita tabela auditada', () => {
   const normalizar = ambiente.h.get('_normalizarFiltrosAuditoria');
   assert.equal(normalizar({ tabela: 'manuais' }).tabela, 'manuais');
+});
+
+test('_normalizarFiltrosAuditoria: aceita tabelas de configuracao auditadas', () => {
+  const normalizar = ambiente.h.get('_normalizarFiltrosAuditoria');
+  assert.equal(normalizar({ tabela: 'app_admins' }).tabela, 'app_admins');
+  assert.equal(normalizar({ tabela: 'app_seguranca' }).tabela, 'app_seguranca');
 });
 
 test('_normalizarFiltrosAuditoria: periodo cobre o dia inteiro', () => {
@@ -109,11 +115,13 @@ test('_normalizarFiltrosAuditoria: email sem espacos e vazio quando ausente', ()
 /* DB.auditoria.listar                                                 */
 /* ------------------------------------------------------------------ */
 
-test('DB.auditoria.tabelas devolve as 14 tabelas auditadas', () => {
+test('DB.auditoria.tabelas devolve as 14 tabelas de conteudo + 2 de configuracao', () => {
   const tabelas = ambiente.h.get('DB').auditoria.tabelas();
-  assert.equal(tabelas.length, 14);
+  assert.equal(tabelas.length, 16);
   assert.ok(tabelas.includes('manuais'));
   assert.ok(tabelas.includes('funcionarios'));
+  assert.ok(tabelas.includes('app_admins'));
+  assert.ok(tabelas.includes('app_seguranca'));
 });
 
 test('DB.auditoria.listar: sem Supabase devolve ok:false e lista vazia', async () => {
