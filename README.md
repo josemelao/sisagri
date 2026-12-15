@@ -26,7 +26,9 @@ framework. A persistência usa **Supabase** quando configurado e mantém
 | `tests/e2e/` | testes de navegador (Playwright) |
 | `assets/` | imagens, logo e favicon |
 | `robots.txt` | bloqueio de buscadores (o `noindex` das páginas é a garantia real) |
-| `docs/` | segurança, qualidade, ADRs e planos arquivados |
+
+A documentação operacional (planos, handoff, ADRs, segurança, qualidade e
+specs) fica no repositório privado `josemelao/sisagri-operacao`.
 
 As camadas do app público são carregadas nesta ordem, declarada no `index.html`
 (não há `@import` entre elas):
@@ -88,8 +90,8 @@ Os testes e2e de login/listagem do admin e o login do index (admin ou
 servidor) são pulados sem credenciais. Para executá-los, defina
 `SISAGRI_ADMIN_EMAIL` e `SISAGRI_ADMIN_PASSWORD` no ambiente.
 
-O baseline atual de lint é **0 erros** e alguns avisos; ver
-`docs/qualidade/linha-de-base-lint.md`.
+O baseline atual de lint é **0 erros** e alguns avisos; o detalhamento fica
+no repositório privado de operação (`docs/qualidade/linha-de-base-lint.md`).
 
 ## Supabase e dados
 
@@ -114,15 +116,18 @@ O baseline atual de lint é **0 erros** e alguns avisos; ver
 - A migration `0015_colunas_publicas.sql` revoga o SELECT de tabela do `anon`
   em `funcionarios`/`veiculos`, concede só as colunas públicas e fecha
   `escala_ferias`. Foi aplicada em produção em 2026-10-26, depois do deploy do
-  código com `CAMPOS_PUBLICOS` (ordem documentada em `supabase/README.md`).
+  código com `CAMPOS_PUBLICOS` (ordem documentada no repositório privado de
+  operação, em `supabase/README.md`).
 - A Edge Function do Instagram e as migrations ficam em `supabase/`.
 
 ## Deploy
 
 - **Produção:** branch `main`, publicada pelo GitHub Pages em
-  `https://josemelao.github.io/sisagri/`.
+  `https://josemelao.github.io/sisagri/` via GitHub Actions
+  (`.github/workflows/pages.yml`), que publica apenas a allowlist de runtime.
 - **Homologação:** branch `codex/fase3` (a branch local de trabalho é `codex3`).
 - Nada é enviado para `main` sem validação e autorização explícita.
+- A documentação operacional não é publicada no site.
 - Em project site, o crawler lê o `robots.txt` da raiz do domínio; o arquivo em
   `/sisagri/robots.txt` não é autoritativo. A proteção efetiva do admin é o
   `noindex` em `admin.html`.
@@ -135,13 +140,9 @@ O baseline atual de lint é **0 erros** e alguns avisos; ver
 ## Documentação
 
 - `AGENTS.md` — regras de trabalho no repositório.
-- `docs/planos/plano-rascunho-admin.txt` — handoff operacional vigente.
-- `docs/planos/v2-plano-refatoracao.md` — plano mestre e registro das etapas.
-- `docs/planos/README.md` — índice dos planos e convenções.
-- `docs/adr/` — decisões de arquitetura.
-- `docs/arquivo/` — planos antigos, mantidos apenas para histórico.
-- `docs/seguranca/` — auditoria de RLS e decisões de segurança.
-- `docs/superpowers/specs/` — especificações de RBAC e Storage.
+- `README.md` — setup, testes e deploy.
+- Documentação operacional (planos, handoff, ADRs, segurança, qualidade e
+  specs) no repositório privado `josemelao/sisagri-operacao`.
 
 ## Pendências conhecidas
 
@@ -151,5 +152,5 @@ O baseline atual de lint é **0 erros** e alguns avisos; ver
   2026-10-27.
 - Registros de teste publicados em produção aguardam limpeza pelo painel.
 
-O plano detalhado de ações restantes fica, no ambiente local, em
-`C:\Users\PICHAU\.opencode\plan\2026-10-22-plano-acoes-restantes.md`.
+O plano de evolução vigente fica no repositório privado de operação
+(`docs/planos/plano-evolucao-2026-12-15.md`).

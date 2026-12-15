@@ -88,23 +88,28 @@ Quando parar e alinhar antes:
 - `tests/unit/` — testes `node:test`
 - `tests/e2e/` — Playwright
 - `assets/`, `robots.txt` — imagens (logo, favicon) e bloqueio de buscadores
-- `docs/` — ADRs, segurança, qualidade, planos vivos e planos arquivados
+
+A documentação operacional (planos, handoff, ADRs, segurança, qualidade e
+specs) fica no repositório privado `josemelao/sisagri-operacao`.
 
 ### Raiz — o que fica e por quê
 - **Runtime (não mover):** `index.html`, `admin.html`, `script.js`, `admin.js`,
   `db.js`, `dados.js`, `admin.css`, `robots.txt` e as pastas
-  `css/`, `js/`, `assets/`, `vendor/`. O GitHub Pages publica a raiz do repo;
-  mover esses arquivos muda as URLs públicas e quebra o deploy.
+  `css/`, `js/`, `assets/`, `vendor/`. O GitHub Pages publica uma allowlist
+  definida em `.github/workflows/pages.yml`; mover/adicionar arquivo de runtime
+  exige atualizar o workflow.
   Imagens novas vão em `assets/` (a raiz não recebe logo, favicon nem foto).
 - **Ferramentas (não mover sem ajustar scripts):** `package.json`,
   `package-lock.json`, `eslint.config.js`, `playwright.config.mjs`,
   `.gitattributes`, `.gitignore`, `.github/`.
 - **Documentos de entrada:** `AGENTS.md` e `README.md`.
-- **Planos:** somente em `docs/planos/` (ver `docs/planos/README.md`).
+- **Planos:** no repositório privado de operação, em `docs/planos/` (ver
+  `docs/planos/README.md`). Não criar planos na raiz nem no repo público.
 
 ### Arquivo operacional
-- `docs/planos/plano-rascunho-admin.txt` (se existir, tratar como handoff vigente)
-- `docs/planos/v2-plano-refatoracao.md` (plano mestre)
+- `docs/planos/plano-rascunho-admin.txt` (no repo privado; se existir, tratar
+  como handoff vigente)
+- `docs/planos/v2-plano-refatoracao.md` (no repo privado; plano mestre)
 - `README.md` (setup, testes e deploy)
 
 ### Modelo mental do sistema
@@ -264,8 +269,9 @@ Proibido sem pedir:
 - alterar variáveis globais sem necessidade
 - renomear ou reordenar as camadas (quebra a cascata)
 
-### `docs/planos/plano-rascunho-admin.txt`
-Papel: documento operacional de handoff entre agentes.
+### `docs/planos/plano-rascunho-admin.txt` (repositório privado)
+Papel: documento operacional de handoff entre agentes. Fica no repo privado
+`josemelao/sisagri-operacao`.
 
 Regras:
 - ler antes de continuar tarefas relacionadas a homologação, rascunho/publicado ou continuidade de etapas
@@ -365,7 +371,7 @@ Ao concluir:
 3. **O que mudou**
 4. **Comandos de commit prontos** (quando a tarefa for etapa validada)
 5. aguardar confirmação do usuário antes de assumir commit
-6. se a tarefa fizer parte do plano, só então atualizar `docs/planos/plano-rascunho-admin.txt`
+6. se a tarefa fizer parte do plano, só então atualizar o handoff no repositório privado (`docs/planos/plano-rascunho-admin.txt`)
 
 Template de commit:
 
