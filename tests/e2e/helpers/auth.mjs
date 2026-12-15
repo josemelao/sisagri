@@ -16,11 +16,12 @@ async function esperarBoot(page) {
   await expect(page.locator('#boot-screen')).toHaveClass(/is-hidden/, { timeout: 30_000 });
 }
 
-async function preencherELogar(page) {
+async function preencherELogar(page, admin = false) {
   await expect(page.locator('#login-email')).toBeVisible({ timeout: 30_000 });
   await page.locator('#login-email').fill(EMAIL);
   await page.locator('#login-senha').fill(SENHA);
-  await page.locator('#login-submit').click();
+  if (admin) await page.locator('[data-acao="fazer-login"]').click();
+  else await page.locator('#login-submit').click();
 }
 
 async function decidirPosLogin(page, test, seletorApp) {
@@ -51,13 +52,14 @@ export async function entrarIndex(page, test) {
   await decidirPosLogin(page, test, '#page-dashboard');
   await expect(page.locator('#login-overlay')).toBeHidden({ timeout: 30_000 });
   await expect(page.locator('body')).not.toHaveClass(/auth-gate-open/);
+  await expect(page.locator('.nav-item[data-page]').first()).toBeVisible({ timeout: 30_000 });
 }
 
 export async function entrarAdmin(page, test) {
   test.skip(!TEM_CREDENCIAIS, 'sem SISAGRI_ADMIN_EMAIL/SISAGRI_ADMIN_PASSWORD');
   await page.goto('/admin.html');
   await expect(page.locator('#login-screen')).toBeVisible({ timeout: 30_000 });
-  await preencherELogar(page);
+  await preencherELogar(page, true);
   await decidirPosLogin(page, test, '#admin-app');
   await expect(page.locator('#admin-app')).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('#login-screen')).toBeHidden();
