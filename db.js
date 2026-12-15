@@ -291,6 +291,111 @@ const CAMPOS_PUBLICOS = {
 /** Colecoes que so existem para quem tem login interno (admin/servidor). */
 const COLECOES_INTERNAS = new Set(['escalaFerias']);
 
+/**
+ * Fase 2.1 — allowlist do snapshot publico exportado pelo painel.
+ * Mesmas colecoes publicas do fallback versionado; nunca inclui PII, escala
+ * de ferias, configuracoes, rascunhos ou URLs assinadas/base64.
+ */
+const EXPORT_SNAPSHOT_COLECOES = [
+  {
+    chave: 'funcionarios',
+    colunas: [
+      'id', 'nome', 'cargo', 'matricula', 'lotacao', 'departamento', 'orgao',
+      'vinculo', 'descricao', 'foto_storage_path',
+    ],
+  },
+  {
+    chave: 'manuais',
+    colunas: ['id', 'titulo', 'categoria', 'descricao', 'observacoes', 'passos', 'documentos'],
+  },
+  {
+    chave: 'processos',
+    colunas: ['id', 'titulo', 'categoria', 'descricao', 'etapas'],
+  },
+  {
+    chave: 'arquivos',
+    colunas: ['id', 'nome', 'tipo', 'tags', 'arquivo_nome', 'storage_bucket', 'storage_path'],
+  },
+  {
+    chave: 'veiculos',
+    colunas: [
+      'id', 'nome', 'tipo', 'marca', 'modelo', 'ano', 'placa', 'patrimonio',
+      'combustivel', 'situacao', 'localizacao', 'motoristas', 'observacoes',
+      'arquivo_ids', 'motorista_ids', 'icone', 'cor', 'cor_veiculo',
+    ],
+  },
+  {
+    chave: 'sistemas',
+    colunas: [
+      'id', 'nome', 'nome_completo', 'icone', 'cor', 'descricao', 'url',
+      'acesso', 'orgao', 'manuais_ids', 'processos_ids',
+    ],
+  },
+  {
+    chave: 'servicos',
+    colunas: [
+      'id', 'nome', 'categoria', 'categoria_outro', 'icone', 'cor', 'descricao',
+      'publico', 'como_solicitar', 'prazo', 'obs', 'documentos', 'processos_ids',
+    ],
+  },
+  {
+    chave: 'infoJuridico',
+    colunas: ['id', 'titulo', 'icone', 'cor', 'tag', 'badge', 'campos'],
+  },
+  {
+    chave: 'infoMunicipio',
+    colunas: ['id', 'titulo', 'icone', 'cor', 'tag', 'badge', 'campos'],
+  },
+  {
+    chave: 'infoOrgaos',
+    colunas: ['id', 'titulo', 'nome_completo', 'icone', 'cor', 'atribuicao', 'campos'],
+  },
+  {
+    chave: 'avisos',
+    colunas: ['id', 'titulo', 'tipo', 'local', 'descricao', 'desc'],
+  },
+  {
+    chave: 'agendaEventos',
+    colunas: ['id', 'titulo', 'data', 'data_fim', 'hora', 'hora_fim', 'tipo', 'local', 'descricao', 'desc'],
+  },
+  {
+    chave: 'acessoRapido',
+    colunas: ['id', 'titulo', 'url', 'descricao', 'icone', 'cor', 'coringa'],
+  },
+];
+
+const EXPORT_SNAPSHOT_CHAVES_PROIBIDAS = new Set([
+  'cpf', 'telefone', 'email', 'chassi', 'renavam', 'arquivo_data',
+  'url_assinada', 'imagem_url_assinada', 'foto_url', 'publish_status',
+]);
+
+function _valorSensivelSnapshot(valor) {
+  if (typeof valor !== 'string') return false;
+  return /^data:/i.test(valor)
+    || /\/storage\/v1\/object\/sign\//i.test(valor)
+    || /[?&](token|X-Amz-Signature|X-Amz-Credential)=/i.test(valor);
+}
+
+function _sanitizarValorSnapshot(valor) {
+  if (Array.isArray(valor)) {
+    return valor
+      .map((item) => _sanitizarValorSnapshot(item))
+      .filter((item) => item !== undefined);
+  }
+  if (valor && typeof valor === 'object') {
+    const saida = {};
+    for (const [chave, filho] of Object.entries(valor)) {
+      if (EXPORT_SNAPSHOT_CHAVES_PROIBIDAS.has(chave)) continue;
+      if (_valorSensivelSnapshot(filho)) continue;
+      const limpo = _sanitizarValorSnapshot(filho);
+      if (limpo !== undefined) saida[chave] = limpo;
+    }
+    return saida;
+  }
+  if (_valorSensivelSnapshot(valor)) return undefined;
+  return valor;
+}
+
 
 function _isSupabaseCollection(colecao) {
   return !!SUPABASE_TABLES[colecao];
@@ -2331,10 +2436,41 @@ const DB = {
     await DB.adminLogout();
   },
 
-  /** Gera o conteúdo do dados.js atualizado para download */
-  async exportarDadosJS() {
+  /** Fase 2.1: monta o snapshot publico sanitizado a partir do _db atual. */
+  montarSnapshotPublico() {
+    const snapshot = {};
+    for (const definicao of EXPORT_SNAPSHOT_COLECOES) {
+      const lista = Array.isArray(_db?.[definicao.chave]) ? _db[definicao.chave] : [];
+      snapshot[definicao.chave] = lista
+        .filter((registro) => registro && registro.publish_status === 'published')
+        .map((registro) => {
+          const item = {};
+          for (const coluna of definicao.colunas) {
+            if (!(coluna in registro)) continue;
+            if (EXPORT_SNAPSHOT_CHAVES_PROIBIDAS.has(coluna)) continue;
+            const valor = _sanitizarValorSnapshot(registro[coluna]);
+            if (valor !== undefined) item[coluna] = valor;
+          }
+          return item;
+        });
+    }
+    return JSON.parse(JSON.stringify(snapshot));
+  },
+
+  /** Fase 2.1: gera o texto do dados.js publico com aviso e timestamp. */
+  gerarSnapshotPublicoJS() {
+    const dados = DB.montarSnapshotPublico();
+    const geradoEm = new Date().toISOString();
+    return `/**\n * SMADER — snapshot público — sem dados pessoais\n * Gerado em ${geradoEm}\n * Snapshot somente de registros publicados, sem PII, rascunhos, escala de férias ou configurações.\n */\n\nwindow.DADOS_INICIAIS = ${JSON.stringify(dados, null, 2)};\n`;
+  },
+
+  /**
+   * Fase 2.1: exporta o snapshot publico seguro. Mantem o nome historico
+   * `exportarDadosJS` como alias para nao quebrar chamadas antigas.
+   */
+  async exportarSnapshotPublicoJS(opcoes = {}) {
     try {
-      if (_sb) {
+      if (_sb && opcoes.atualizar !== false) {
         await _refreshSupabaseCollectionsForExport();
       }
     } catch (e) {
@@ -2344,14 +2480,22 @@ const DB = {
       }
     }
 
-    const dados = DB.exportAll();
-    const conteudo = `/**\n * SMADER — dados.js (exportado em ${new Date().toLocaleString('pt-BR')})\n * Gerado automaticamente pelo painel Admin. Substitua o dados.js original por este arquivo.\n */\n\nwindow.DADOS_INICIAIS = ${JSON.stringify(dados, null, 2)};\n`;
-    const blob = new Blob([conteudo], { type: 'text/javascript' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'dados.js';
-    a.click();
-    URL.revokeObjectURL(a.href);
+    const dados = DB.montarSnapshotPublico();
+    const conteudo = DB.gerarSnapshotPublicoJS();
+    if (opcoes.baixar !== false) {
+      const blob = new Blob([conteudo], { type: 'text/javascript' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'dados.js';
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+    return { nome: 'dados.js', conteudo, dados };
+  },
+
+  /** Alias historico; aponta para o snapshot publico seguro. */
+  async exportarDadosJS(opcoes = {}) {
+    return DB.exportarSnapshotPublicoJS(opcoes);
   },
 
 };

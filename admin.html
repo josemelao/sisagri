@@ -71,7 +71,7 @@
     <a href="index.html">Acessar Sistema</a>
     &nbsp;&nbsp;
     <button class="btn btn-export btn-sm" data-acao="exportar-dados">
-      <i class="ph-bold ph-download-simple"></i> Exportar dados.js
+      <i class="ph-bold ph-download-simple"></i> Baixar snapshot público (sem PII)
     </button>
     &nbsp;
     <button class="admin-logout-btn" data-acao="fazer-logout">
@@ -159,7 +159,7 @@
         <p style="font-size:.82rem;color:var(--text-muted)">
           <i class="ph-bold ph-info"></i>
           Os dados editados aqui são salvos automaticamente no <strong>localStorage</strong> do seu navegador.
-          Use o botão <strong>"Exportar dados.js"</strong> no topo para gerar o arquivo com as alterações permanentes.
+          Use o botão <strong>"Baixar snapshot público (sem PII)"</strong> no topo para gerar o arquivo dados.js somente com dados publicados e sem dados pessoais.
         </p>
       </section>
 
@@ -196,12 +196,12 @@
             </p>
           </div>
           <div class="form-group">
-            <label>Exportar dados.js</label>
+            <label>Snapshot público (sem PII)</label>
             <p style="font-size:.82rem;color:var(--text-secondary);margin-bottom:8px">
-              Gera o arquivo <code>dados.js</code> com todos os dados atuais (incluindo edições do localStorage). Substitua o arquivo original pelo exportado para tornar as alterações permanentes.
+              Gera o arquivo <code>dados.js</code> com o snapshot público atual: somente registros publicados, sem dados pessoais (CPF, telefone, e-mail, chassi, RENAVAM), sem rascunhos, sem escala de férias, sem configurações e sem URLs assinadas. Use o gerador <code>scripts/gerar-dados-fallback.mjs</code> para o fallback versionado.
             </p>
             <button class="btn btn-export" data-acao="exportar-dados">
-              <i class="ph-bold ph-download-simple"></i> Exportar dados.js
+              <i class="ph-bold ph-download-simple"></i> Baixar snapshot público (sem PII)
             </button>
           </div>
           <div class="form-group">
