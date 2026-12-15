@@ -1560,11 +1560,7 @@ function initFuncionarios() {
   document.getElementById("func-detail-close").addEventListener("click", closeDetail.bind(null, "func-detail-overlay"));
 
   // Fechar ao clicar no fundo
-  document.getElementById("func-detail-overlay").addEventListener("click", (e) => {
-    if (e.target === document.getElementById("func-detail-overlay")) {
-      closeDetail("func-detail-overlay");
-    }
-  });
+  bindDetailBackdropClose("func-detail-overlay");
 }
 
 
@@ -1683,9 +1679,7 @@ function initManuais() {
   renderManuais(manuais);
 
   document.getElementById("manual-detail-close").addEventListener("click", closeDetail.bind(null, "manual-detail-overlay"));
-  document.getElementById("manual-detail-overlay").addEventListener("click", (e) => {
-    if (e.target === document.getElementById("manual-detail-overlay")) closeDetail("manual-detail-overlay");
-  });
+  bindDetailBackdropClose("manual-detail-overlay");
 
   const input = restoreModuleSearchInput("manuais", "manuais-search");
   if (input) {
@@ -1889,9 +1883,7 @@ function initProcessos() {
   const closeProcesso = () => closeDetail("processo-detail-overlay");
 
   document.getElementById("processo-detail-close").addEventListener("click", closeProcesso);
-  document.getElementById("processo-detail-overlay").addEventListener("click", (e) => {
-    if (e.target === document.getElementById("processo-detail-overlay")) closeProcesso();
-  });
+  bindDetailBackdropClose("processo-detail-overlay", closeProcesso);
 
   const input = restoreModuleSearchInput("processos", "processos-search");
   if (input) {
@@ -2267,9 +2259,7 @@ function initArquivos() {
 
   // Overlay de detalhe
   document.getElementById("arquivo-detail-close").addEventListener("click", closeDetail.bind(null, "arquivo-detail-overlay"));
-  document.getElementById("arquivo-detail-overlay").addEventListener("click", (e) => {
-    if (e.target === document.getElementById("arquivo-detail-overlay")) closeDetail("arquivo-detail-overlay");
-  });
+  bindDetailBackdropClose("arquivo-detail-overlay");
 
   // Busca por texto — filtra em tempo real
   const input = document.getElementById("arquivo-search");
@@ -3428,6 +3418,29 @@ function openDetail(overlayId) {
   });
 }
 
+/**
+ * Fecha o detail-panel apenas quando o gesto inteiro (pointerdown + pointerup)
+ * acontece no backdrop. Arrastar selecao de dentro do painel e soltar fora
+ * nao deve fechar o detalhe.
+ */
+function bindDetailBackdropClose(overlayId, fecharFn = () => closeDetail(overlayId)) {
+  const overlay = document.getElementById(overlayId);
+  if (!overlay) return;
+
+  let pointerDownNoBackdrop = false;
+  overlay.addEventListener("pointerdown", (event) => {
+    pointerDownNoBackdrop = event.target === overlay;
+  });
+  overlay.addEventListener("pointerup", (event) => {
+    const fecharAgora = pointerDownNoBackdrop && event.target === overlay;
+    pointerDownNoBackdrop = false;
+    if (fecharAgora) fecharFn();
+  });
+  overlay.addEventListener("pointercancel", () => {
+    pointerDownNoBackdrop = false;
+  });
+}
+
 function resetDetailPanels(overlayId) {
   const panelMap = {
     "processo-detail-overlay": ["manual-filho-panel"],
@@ -3631,9 +3644,7 @@ function initInformacoes() {
     ["orgaos-detail-close",    "orgaos-detail-overlay"],
   ].forEach(([btnId, overlayId]) => {
     document.getElementById(btnId).addEventListener("click", closeDetail.bind(null, overlayId));
-    document.getElementById(overlayId).addEventListener("click", (e) => {
-      if (e.target === document.getElementById(overlayId)) closeDetail(overlayId);
-    });
+    bindDetailBackdropClose(overlayId);
   });
 
   // Busca global que filtra as três seções simultaneamente
@@ -3797,9 +3808,7 @@ function initVeiculos() {
   renderVeiculos(veiculos);
 
   document.getElementById("veiculo-detail-close").addEventListener("click", closeDetail.bind(null, "veiculo-detail-overlay"));
-  document.getElementById("veiculo-detail-overlay").addEventListener("click", (e) => {
-    if (e.target === document.getElementById("veiculo-detail-overlay")) closeDetail("veiculo-detail-overlay");
-  });
+  bindDetailBackdropClose("veiculo-detail-overlay");
 
   const input = restoreModuleSearchInput("veiculos", "veiculos-search");
   if (input) {
@@ -3973,9 +3982,7 @@ function initSistemas() {
     closeDetail("sistema-detail-overlay");
   };
   document.getElementById("sistema-detail-close").addEventListener("click", closeSistema);
-  document.getElementById("sistema-detail-overlay").addEventListener("click", (e) => {
-    if (e.target === document.getElementById("sistema-detail-overlay")) closeSistema();
-  });
+  bindDetailBackdropClose("sistema-detail-overlay", closeSistema);
 
   const input = restoreModuleSearchInput("sistemas", "sistemas-search");
   if (input) {
@@ -4227,11 +4234,7 @@ function initServicos() {
   // Fechar overlay
   document.getElementById("servico-detail-close")
     .addEventListener("click", closeServicoDetail);
-  document.getElementById("servico-detail-overlay")
-    .addEventListener("click", (e) => {
-      if (e.target === document.getElementById("servico-detail-overlay"))
-        closeServicoDetail();
-    });
+  bindDetailBackdropClose("servico-detail-overlay", closeServicoDetail);
 
   const input = restoreModuleSearchInput("servicos", "servicos-search");
   if (input) {
@@ -4660,9 +4663,7 @@ function initAgenda() {
     if (!btn || !overlay) return;
 
     btn.addEventListener("click", closeDetail.bind(null, overlayId));
-    overlay.addEventListener("click", (e) => {
-      if (e.target === overlay) closeDetail(overlayId);
-    });
+    bindDetailBackdropClose(overlayId);
   });
 }
 
