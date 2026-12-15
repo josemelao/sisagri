@@ -289,4 +289,22 @@ test.describe('app publico', () => {
     expect(await page.evaluate(() => window.__usuarioAtualChamadas)).toBe(0);
     await expect(page.locator('#boot-screen')).toHaveClass(/is-hidden/);
   });
+  test('18. modal de MFA mostra rotulos e campos corretos', async ({ page }) => {
+    await page.goto('/index.html');
+    await esperarBoot(page);
+    await page.evaluate(() => {
+      DB.mfaSituacao = async () => ({
+        ok: true, temFator: true, precisaDesafiar: true,
+        fatores: [{ id: 'fator-teste' }],
+      });
+      window.SisAuth.abrirMfa('admin', {});
+    });
+    await expect(page.locator('#sis-auth-overlay')).toBeVisible();
+    await expect(page.locator('#sis-auth-title')).toHaveText('Codigo do autenticador');
+    await expect(page.locator('#sis-auth-label')).toHaveText('Codigo do autenticador');
+    await expect(page.locator('#sis-auth-label2')).toBeHidden();
+    await expect(page.locator('#sis-auth-input2')).toBeHidden();
+    await expect(page.locator('#sis-auth-input')).toHaveAttribute('placeholder', '000000');
+  });
+
 });
