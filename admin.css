@@ -1106,3 +1106,4 @@ body.sis-auth-open { overflow: hidden; }
 .sis-auth-box #sis-auth-erro[hidden] { display: none; }
 .sis-auth-box { border-radius: var(--radius-lg, 14px); }
 .sis-auth-box #sis-auth-erro { color: var(--danger, #b42318); }
+.sis-auth-box [hidden] { display: none !important; }

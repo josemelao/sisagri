@@ -525,3 +525,4 @@ body.sis-auth-open { overflow: hidden; }
 .sis-auth-box #sis-auth-erro[hidden] { display: none; }
 /* fallback tokens para o gate/MFA */
 .sis-auth-box #sis-auth-erro { color: var(--danger, #b42318); }
+.sis-auth-box [hidden] { display: none !important; }

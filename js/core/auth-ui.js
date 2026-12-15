@@ -59,11 +59,18 @@
     const cancel = el('sis-auth-cancel');
     if (qr) { qr.hidden = true; qr.removeAttribute('src'); }
     if (secret) { secret.hidden = true; secret.textContent = ''; }
-    if (input2) { input2.hidden = true; input2.type = 'password'; input2.value = ''; }
-    if (label2) label2.hidden = true;
-    if (label) label.hidden = false;
+    if (input2) { input2.hidden = true; input2.type = 'password'; input2.value = ''; input2.placeholder = ''; }
+    if (label2) { label2.hidden = true; label2.textContent = 'Confirmar senha'; }
+    if (label) { label.hidden = false; label.textContent = 'Codigo'; }
     if (erro) { erro.hidden = true; erro.textContent = ''; }
-    if (input) { input.hidden = false; input.type = 'text'; input.value = ''; input.removeAttribute('inputmode'); }
+    if (input) {
+      input.hidden = false;
+      input.type = 'text';
+      input.value = '';
+      input.placeholder = '';
+      input.autocomplete = 'one-time-code';
+      input.removeAttribute('inputmode');
+    }
     if (submit) { submit.type = 'submit'; submit.disabled = false; submit.onclick = null; }
     if (cancel) { cancel.hidden = false; cancel.onclick = null; }
     form?.reset();
@@ -133,6 +140,9 @@
           'Proteger a conta de administrador',
           'Escaneie o QR code com o aplicativo autenticador e digite o codigo de 6 digitos.'
         );
+        el('sis-auth-label').textContent = 'Codigo do autenticador';
+        el('sis-auth-input').placeholder = '000000';
+        el('sis-auth-input').setAttribute('inputmode', 'numeric');
         const qr = el('sis-auth-qr');
         const secret = el('sis-auth-secret');
         if (qr && inscricao.qrCode) { qr.src = inscricao.qrCode; qr.hidden = false; }
@@ -170,6 +180,9 @@
 
       resetOverlay();
       titulo('Codigo do autenticador', 'Digite o codigo de 6 digitos do aplicativo autenticador.');
+      el('sis-auth-label').textContent = 'Codigo do autenticador';
+      el('sis-auth-input').placeholder = '000000';
+      el('sis-auth-input').setAttribute('inputmode', 'numeric');
       return await(new Promise((resolve) => {
         const form = el('sis-auth-form');
         const input = el('sis-auth-input');
@@ -210,6 +223,10 @@
     if (input) { input.type = 'email'; input.autocomplete = 'email'; input.placeholder = 'seu@email.com'; }
     if (label) label.textContent = 'E-mail';
     const form = el('sis-auth-form');
+    const label2Rec = el('sis-auth-label2');
+    const input2Rec = el('sis-auth-input2');
+    if (label2Rec) label2Rec.hidden = true;
+    if (input2Rec) input2Rec.hidden = true;
     const cancelarBtn = el('sis-auth-cancel');
     cancelarBtn.textContent = 'Fechar';
     cancelarBtn.onclick = () => { fecharOverlay(); };
@@ -248,7 +265,7 @@
     const input2 = el('sis-auth-input2');
     if (label) label.textContent = 'Nova senha';
     if (input) { input.type = 'password'; input.autocomplete = 'new-password'; input.placeholder = ''; }
-    if (label2) label2.hidden = false;
+    if (label2) { label2.hidden = false; label2.textContent = 'Confirmar senha'; }
     if (input2) { input2.hidden = false; input2.type = 'password'; }
     const form = el('sis-auth-form');
     const cancelarBtn = el('sis-auth-cancel');
