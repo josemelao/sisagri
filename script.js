@@ -77,6 +77,118 @@ function acessoInternoAtivo() {
   return acessoAdministrativoAtivo();
 }
 
+/* ============================================================
+   SELO DE FRESCOR / OFFLINE / PENDENCIAS (Fase 2.2)
+   ============================================================ */
+function formatarHoraSeloBanco(timestamp) {
+  const data = new Date(Number(timestamp) || Date.now());
+  if (Number.isNaN(data.getTime())) return "";
+  return `${String(data.getHours()).padStart(2, "0")}:${String(data.getMinutes()).padStart(2, "0")}`;
+}
+
+function formatarDataHoraSeloBanco(timestamp) {
+  const data = new Date(Number(timestamp));
+  if (!timestamp || Number.isNaN(data.getTime())) return "";
+  return `${String(data.getDate()).padStart(2, "0")}/${String(data.getMonth() + 1).padStart(2, "0")} ${formatarHoraSeloBanco(timestamp)}`;
+}
+
+function textoStatusBanco(status) {
+  if (!status) return "";
+  if (status.ultimoConflito) return String(status.ultimoConflito);
+  const pendentes = Number(status.pendentes) || 0;
+  if (pendentes > 0) return `${pendentes} alteração(ões) pendente(s)`;
+  if (status.offline) {
+    const quando = formatarDataHoraSeloBanco(status.salvoEm);
+    return quando ? `Sem conexão — dados locais de ${quando}` : "Sem conexão — dados locais";
+  }
+  if (status.provider === "supabase" && status.supabaseConnected) {
+    return `Atualizado às ${formatarHoraSeloBanco(status.salvoEm || Date.now())}`;
+  }
+  if (status.supabaseConfigured) return "Sem conexão — modo local";
+  return "";
+}
+
+function atualizarSeloBanco() {
+  const el = document.getElementById("db-freshness");
+  if (!el) return;
+  const status = typeof DB !== "undefined" && typeof DB.getStatus === "function"
+    ? DB.getStatus()
+    : null;
+  if (!status) {
+    el.hidden = true;
+    return;
+  }
+  const autenticado = typeof DB.autenticado === "function" && DB.autenticado() === true;
+  const texto = textoStatusBanco(status);
+  const mostrar = Boolean(texto) && (
+    autenticado
+    || status.offline === true
+    || Boolean(status.ultimoConflito)
+    || Number(status.pendentes) > 0
+  );
+  el.hidden = !mostrar;
+  if (!mostrar) return;
+
+  const textEl = document.getElementById("db-freshness-text");
+  if (textEl) textEl.textContent = texto;
+  const retry = document.getElementById("db-freshness-retry");
+  if (retry) retry.hidden = !(status.offline === true || Boolean(status.ultimoConflito));
+  el.classList.toggle("is-offline", status.offline === true || Boolean(status.ultimoConflito));
+  el.title = status.offline ? "Anexos e imagens podem não abrir sem conexão." : "";
+}
+
+let seloBancoIniciado = false;
+let reconectandoBanco = false;
+
+async function tentarReconectarBanco() {
+  if (reconectandoBanco) return;
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    atualizarSeloBanco();
+    return;
+  }
+  const status = typeof DB !== "undefined" && typeof DB.getStatus === "function"
+    ? DB.getStatus()
+    : null;
+  if (!status) return;
+  const temPendencias = Number(status.pendentes) > 0;
+  if (!status.offline && !temPendencias && !status.ultimoConflito) {
+    atualizarSeloBanco();
+    return;
+  }
+  reconectandoBanco = true;
+  try {
+    if (temPendencias && typeof DB.flushPendingWrites === "function") {
+      await DB.flushPendingWrites();
+    }
+    const depois = DB.getStatus();
+    if (depois?.offline) {
+      if (typeof DB.autenticado === "function" && DB.autenticado()) {
+        await recarregarAposAuth();
+      } else if (typeof location !== "undefined" && typeof location.reload === "function") {
+        location.reload();
+      }
+    }
+  } catch (erro) {
+    console.warn("[App] Falha ao tentar reconectar:", erro);
+  } finally {
+    reconectandoBanco = false;
+    atualizarSeloBanco();
+  }
+}
+
+function initSeloBanco() {
+  if (seloBancoIniciado) return;
+  seloBancoIniciado = true;
+  window.addEventListener("db:status-changed", atualizarSeloBanco);
+  window.addEventListener("online", tentarReconectarBanco);
+  window.addEventListener("focus", tentarReconectarBanco);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") tentarReconectarBanco();
+  });
+  document.getElementById("db-freshness-retry")?.addEventListener("click", tentarReconectarBanco);
+  atualizarSeloBanco();
+}
+
 function findPublishedById(list, id) {
   if (!Array.isArray(list)) return null;
   const targetId = String(id);
@@ -724,6 +836,7 @@ document.addEventListener("DOMContentLoaded", () => {
     initLightbox();
     initAcoesDelegadas();
     initAuthPublico();
+    initSeloBanco();
     modulosInicializados.add("dashboard");
     setBootProgress(Math.max(bootProgressoAtual, 78), "Renderizando interface", "Montando o dashboard inicial e finalizando a experi\u00eancia.");
     await configurarEntradaAuth();
@@ -1345,12 +1458,24 @@ async function configurarEntradaAuth() {
     }
     return;
   }
+  if (DB.motivoUltimoAcesso === "offline_sem_sessao") {
+    mostrarGateLogin("Sem conexão. Verifique a internet e tente novamente.");
+    atualizarSeloBanco();
+    return;
+  }
+  if (DB.motivoUltimoAcesso === "offline_sem_cache") {
+    mostrarGateLogin("Sem conexão e sem dados locais desta sessão. Tente novamente.");
+    atualizarSeloBanco();
+    return;
+  }
   if (DB.motivoUltimoAcesso === "erro") {
     mostrarGateLogin("Nao foi possivel validar a sessao. Tente novamente.");
     return;
   }
   if (!DB.autenticado()) {
-    mostrarGateLogin(aviso);
+    const offline = typeof DB.getStatus === "function" && DB.getStatus().offline === true;
+    mostrarGateLogin(aviso || (offline ? "Sem conexão. Verifique a internet e tente novamente." : ""));
+    atualizarSeloBanco();
     return;
   }
   esconderGateLogin();
@@ -1567,6 +1692,7 @@ function atualizarAuthUI() {
   if (navAdmin) navAdmin.hidden = !administra;
   if (dashEscala) dashEscala.hidden = !interno;
   if (dashAcesso) dashAcesso.hidden = !interno;
+  atualizarSeloBanco();
 }
 
 /**

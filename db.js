@@ -25,6 +25,8 @@ const DB_CONFIG = {
   LEGACY_LS_KEY:   'seagri_db_v1', // chave antiga para migração segura
   CONFIG_LS_KEY:   'smader_layout_config_v1',
   PENDING_WRITES_KEY: 'smader_pending_writes_v1', // Bloco 8 (T8.2): fila offline
+  META_LS_KEY:     'smader_db_meta_v1', // Fase 2.2: metadados do cache por identidade
+  BOOT_TIMEOUT_MS: 9000, // Fase 2.2: teto do boot quando o Supabase nao responde
 };
 
 const STORAGE_CONFIG = {
@@ -43,8 +45,14 @@ let _dbStatus = {
   supabaseConfigured: false,
   supabaseConnected: false,
   writesReachSupabase: false,
+  offline: false,
+  ultimoConflito: '',
   lastError: '',
 };
+
+/** Fase 2.2: ultima sincronizacao/gravacao local e geracao de boot. */
+let _salvoEm = null;
+let _bootGeracao = 0;
 
 function _sanitizeStorageFileName(nome = 'arquivo') {
   return (nome || 'arquivo')
@@ -464,6 +472,7 @@ async function _mfaSituacao() {
  * sessao autenticada. Admin com MFA pendente nao carrega dados (fail-closed).
  */
 async function _resolverSessao() {
+  const geracao = _geracaoAuth;
   _usuarioAtual = null;
   _autenticado = false;
   _podeConsultar = false;
@@ -476,6 +485,7 @@ async function _resolverSessao() {
   }
   try {
     const { data: sessao, error: erroSessao } = await _sb.auth.getSession();
+    if (geracao !== _geracaoAuth) return false;
     if (erroSessao || !sessao?.session) {
       DB.motivoUltimoAcesso = erroSessao ? 'erro' : 'sem_sessao';
       return false;
@@ -485,6 +495,7 @@ async function _resolverSessao() {
       email: sessao.session.user?.email || '',
     };
     const { data: papel, error: erroRpc } = await _sb.rpc('meu_papel');
+    if (geracao !== _geracaoAuth) return false;
     if (erroRpc) {
       DB.motivoUltimoAcesso = 'erro';
       return false;
@@ -500,6 +511,7 @@ async function _resolverSessao() {
     _acessoInterno = papel === 'admin' || papel === 'servidor';
     if (papel === 'admin') {
       const mfa = await _mfaSituacao();
+      if (geracao !== _geracaoAuth) return false;
       if (!mfa.ok) {
         DB.motivoUltimoAcesso = 'erro';
         return false;
@@ -513,6 +525,7 @@ async function _resolverSessao() {
     DB.motivoUltimoAcesso = 'ok';
     return true;
   } catch (e) {
+    if (geracao !== _geracaoAuth) return false;
     console.warn('[DB] Falha ao resolver a sessao:', e);
     DB.motivoUltimoAcesso = 'erro';
     return false;
@@ -1072,6 +1085,56 @@ function _chaveCacheDb() {
   return `${DB_CONFIG.LS_KEY}:${_uidCache()}`;
 }
 
+/** Chave dos metadados do cache (Fase 2.2): {salvoEm, papel, atualizadoEm}. */
+function _chaveMetaCache(uid) {
+  return `${DB_CONFIG.META_LS_KEY}:${uid}`;
+}
+
+function _lerMetaCache(uid) {
+  if (!uid) return null;
+  try {
+    const bruto = localStorage.getItem(_chaveMetaCache(uid));
+    if (!bruto) return null;
+    const meta = JSON.parse(bruto);
+    if (!meta || typeof meta !== 'object' || Array.isArray(meta)) return null;
+    return meta;
+  } catch {
+    return null;
+  }
+}
+
+function _gravarMetaCache() {
+  if (!_usuarioAtual?.id) return;
+  try {
+    localStorage.setItem(_chaveMetaCache(_usuarioAtual.id), JSON.stringify({
+      salvoEm: _salvoEm,
+      papel: DB.papel || null,
+      atualizadoEm: new Date(_salvoEm || Date.now()).toISOString(),
+    }));
+  } catch (e) {
+    console.warn('[DB] Falha ao gravar metadados do cache:', e);
+  }
+}
+
+/** Tenta descobrir a identidade de uma sessao local do Supabase sem rede. */
+function _uidSessaoLocalSupabase() {
+  try {
+    const ref = (DB_CONFIG.SUPABASE_URL.match(/^https?:\/\/([^.]+)/) || [])[1];
+    if (!ref) return null;
+    const bruto = localStorage.getItem(`sb-${ref}-auth-token`);
+    if (!bruto) return null;
+    const dados = JSON.parse(bruto);
+    const sessao = dados?.currentSession || dados;
+    const uid = sessao?.user?.id || dados?.user?.id || null;
+    if (!uid) return null;
+    const expira = Number(sessao?.expires_at || dados?.expires_at || 0);
+    if (expira && expira * 1000 < Date.now()) return null;
+    return uid;
+  } catch {
+    return null;
+  }
+}
+
 /** Chave da fila de escritas pendentes, separada por identidade. */
 function _chavePendentes() {
   return `${DB_CONFIG.PENDING_WRITES_KEY}:${_uidCache()}`;
@@ -1084,8 +1147,13 @@ function _limparCacheIdentidade(uid) {
     [
       `${DB_CONFIG.LS_KEY}:${identidade}`,
       `${DB_CONFIG.PENDING_WRITES_KEY}:${identidade}`,
+      `${DB_CONFIG.META_LS_KEY}:${identidade}`,
       `${DB_CONFIG.LS_KEY}:local`,
       `${DB_CONFIG.PENDING_WRITES_KEY}:local`,
+      `${DB_CONFIG.LS_KEY}:anon`,
+      `${DB_CONFIG.PENDING_WRITES_KEY}:anon`,
+      `${DB_CONFIG.META_LS_KEY}:local`,
+      `${DB_CONFIG.META_LS_KEY}:anon`,
       DB_CONFIG.LS_KEY,
       DB_CONFIG.PENDING_WRITES_KEY,
       DB_CONFIG.LEGACY_LS_KEY,
@@ -1213,15 +1281,17 @@ function _enviarParaSupabase(colecao, tipo, id, registro, opcoes = {}) {
   return Promise.resolve(requisicao)
     .then(({ data, error }) => {
       if (error) {
+        const transiente = _erroTransiente(error);
         _setDbStatus({
           provider: 'local',
           supabaseConnected: false,
           writesReachSupabase: false,
+          offline: transiente,
           lastError: error.message || `Falha ao gravar em ${tabela}.`,
         });
         console.error(`[DB] Falha ao gravar em ${tabela} (${tipo} ${id}):`, error);
-        if (_erroTransiente(error)) {
-          _enfileirarPendente({ op: tipo, colecao, id, payload: payloadFila, ts: Date.now() });
+        if (transiente) {
+          _enfileirarPendente({ op: tipo, colecao, id, payload: payloadFila, ts: Date.now(), updatedAtAnterior: opcoes.updatedAtAnterior || null });
           return { ok: false, error, enfileirado: true };
         }
         return { ok: false, error };
@@ -1234,7 +1304,7 @@ function _enviarParaSupabase(colecao, tipo, id, registro, opcoes = {}) {
           code: 'CONFLITO',
           message: 'O registro foi alterado por outro usuario. Recarregue e edite novamente.',
         };
-        _setDbStatus({ provider: 'local', lastError: conflito.message });
+        _setDbStatus({ provider: 'local', lastError: conflito.message, ultimoConflito: conflito.message });
         console.warn(`[DB] Conflito de edicao em ${tabela}:${id}`);
         _refreshSupabaseCollection(colecao).catch((refreshError) => {
           console.warn(`[DB] Falha ao recarregar ${tabela} apos conflito:`, refreshError);
@@ -1246,7 +1316,9 @@ function _enviarParaSupabase(colecao, tipo, id, registro, opcoes = {}) {
         provider: 'supabase',
         supabaseConnected: true,
         writesReachSupabase: true,
+        offline: false,
         lastError: '',
+        ultimoConflito: '',
       });
       _refreshSupabaseCollection(colecao).catch((refreshError) => {
         console.warn(`[DB] Falha ao recarregar ${tabela} apos ${tipo}:`, refreshError);
@@ -1258,10 +1330,11 @@ function _enviarParaSupabase(colecao, tipo, id, registro, opcoes = {}) {
         provider: 'local',
         supabaseConnected: false,
         writesReachSupabase: false,
+        offline: true,
         lastError: error?.message || `Falha ao gravar em ${tabela}.`,
       });
       console.error(`[DB] Erro inesperado ao gravar em ${tabela} (${tipo} ${id}):`, error);
-      _enfileirarPendente({ op: tipo, colecao, id, payload: payloadFila, ts: Date.now() });
+      _enfileirarPendente({ op: tipo, colecao, id, payload: payloadFila, ts: Date.now(), updatedAtAnterior: opcoes.updatedAtAnterior || null });
       return { ok: false, error, enfileirado: true };
     });
 }
@@ -1399,8 +1472,201 @@ function _initLocal() {
   });
 }
 
+/**
+ * Fase 2.2: boot pela cache da identidade quando o Supabase da timeout.
+ * So abre dados se existirem cache + meta da mesma identidade local; nunca
+ * usa dados.js nem cache de outra pessoa/sem sessao.
+ */
+function _aplicarFallbackOfflineBoot(escopo = 'publico') {
+  const uid = _usuarioAtual?.id || _uidSessaoLocalSupabase();
+  const meta = uid ? _lerMetaCache(uid) : null;
+  const cacheBruto = uid ? localStorage.getItem(`${DB_CONFIG.LS_KEY}:${uid}`) : null;
+  const papel = meta?.papel;
+  const papelValido = papel === 'admin' || papel === 'servidor' || papel === 'consulta';
+
+  if (uid && meta && papelValido && cacheBruto) {
+    try {
+      const dados = JSON.parse(cacheBruto);
+      if (!dados || typeof dados !== 'object' || Array.isArray(dados)) {
+        throw new Error('cache invalido');
+      }
+      if (!_usuarioAtual) _usuarioAtual = { id: uid, email: '' };
+      _db = dados;
+      _migrarPublishStatusLegado(_db);
+      _ensureAppConfig();
+      _normalizeDbCollections();
+      _applyLocalAppConfig();
+      DB.papel = papel;
+      _autenticado = true;
+      _podeConsultar = true;
+      _acessoLeitura = true;
+      _acessoInterno = papel === 'admin' || papel === 'servidor';
+      _podeVerRascunhos = escopo === 'admin' && _acessoInterno;
+      _salvoEm = Number(meta.salvoEm) || null;
+
+      if (escopo === 'admin' && !_acessoInterno) {
+        DB.motivoUltimoAcesso = 'sem_permissao_admin';
+        _db = {};
+        _setDbStatus({
+          provider: 'local',
+          supabaseConfigured: true,
+          supabaseConnected: false,
+          writesReachSupabase: false,
+          offline: true,
+          lastError: 'Sem conexão.',
+        });
+        return Promise.resolve();
+      }
+
+      DB.motivoUltimoAcesso = 'offline_cache';
+      _setDbStatus({
+        provider: 'local',
+        supabaseConfigured: true,
+        supabaseConnected: false,
+        writesReachSupabase: false,
+        offline: true,
+        lastError: 'Sem conexão — usando dados locais.',
+      });
+      console.info('[DB] Sem conexão: usando cache local da sessão.');
+      return Promise.resolve();
+    } catch (e) {
+      console.warn('[DB] Cache offline invalido; descartando.', e);
+    }
+  }
+
+  _db = {};
+  _ensureAppConfig();
+  _normalizeDbCollections();
+  _autenticado = false;
+  _podeConsultar = false;
+  _acessoLeitura = false;
+  _acessoInterno = false;
+  _podeVerRascunhos = false;
+  DB.papel = null;
+  if (uid) {
+    DB.motivoUltimoAcesso = 'offline_sem_cache';
+  } else if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    DB.motivoUltimoAcesso = 'offline_sem_sessao';
+  } else {
+    DB.motivoUltimoAcesso = 'erro';
+  }
+  _setDbStatus({
+    provider: 'local',
+    supabaseConfigured: true,
+    supabaseConnected: false,
+    writesReachSupabase: false,
+    offline: true,
+    lastError: uid
+      ? 'Sem conexão e sem dados locais desta sessão. Tente novamente.'
+      : 'Sem conexão.',
+  });
+  return Promise.resolve();
+}
+
+function _bootAtual(bootGeracao, geracaoAuth) {
+  return bootGeracao === _bootGeracao && geracaoAuth === _geracaoAuth;
+}
+
+async function _carregarBootSupabase(escopo, bootGeracao, geracaoAuth) {
+  const temSessao = await _resolverSessao();
+  if (!_bootAtual(bootGeracao, geracaoAuth)) return Promise.resolve();
+  // Rascunho so no painel. No index publico, mesmo logado, o filtro de
+  // `published` continua valendo.
+  _podeVerRascunhos = escopo === 'admin' ? _acessoInterno : false;
+
+  // Sem sessao (ou sem papel/MFA pendente), nao baixa conteudo publico:
+  // o app inteiro agora exige login e a tela de entrada decide o que fazer.
+  if (!temSessao) {
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    _setDbStatus({
+      provider: 'supabase',
+      supabaseConnected: !offline,
+      writesReachSupabase: false,
+      offline,
+      lastError: DB.motivoUltimoAcesso === 'erro'
+        ? 'Nao foi possivel validar a sessao.'
+        : (offline ? 'Sem conexão.' : ''),
+    });
+    return Promise.resolve();
+  }
+
+  // O painel administrativo e so para admin/servidor. O index aceita consulta.
+  if (escopo === 'admin' && !_acessoInterno) {
+    DB.motivoUltimoAcesso = 'sem_permissao_admin';
+    return Promise.resolve();
+  }
+
+  try {
+    const colecoes = Object.keys(SUPABASE_TABLES).filter(
+      (colecao) => _acessoLeitura || _acessoInterno || !COLECOES_INTERNAS.has(colecao)
+    );
+    await _carregarColecoesSupabase(colecoes.filter((colecao) => colecao !== 'arquivos'));
+    if (!_bootAtual(bootGeracao, geracaoAuth)) return Promise.resolve();
+    await _carregarColecoesSupabase(['arquivos']);
+    if (!_bootAtual(bootGeracao, geracaoAuth)) return Promise.resolve();
+    const remoteLayoutConfig = await _loadSupabaseLayoutConfig();
+    if (!_bootAtual(bootGeracao, geracaoAuth)) return Promise.resolve();
+    if (Object.keys(remoteLayoutConfig).length) {
+      _db.layoutConfig = { ..._db.layoutConfig, ...remoteLayoutConfig };
+      _ensureAppConfig();
+      _persistLocalAppConfig();
+    }
+    // Buckets privados: assina em memoria o que a sessao pode ler. Se falhar,
+    // o app cai no fallback legado (foto/url) ou no placeholder; nunca quebra o boot.
+    try {
+      await DB.resolveStorageUrls();
+    } catch (e) {
+      console.warn('[DB] Falha ao assinar URLs do Storage:', e);
+    }
+    if (!_bootAtual(bootGeracao, geracaoAuth)) return Promise.resolve();
+    // Apos o Supabase carregar, a chave global antiga nao e mais necessaria e
+    // pode conter PII de sessoes anteriores.
+    try {
+      localStorage.removeItem(DB_CONFIG.LS_KEY);
+      localStorage.removeItem(DB_CONFIG.LEGACY_LS_KEY);
+    } catch (e) {
+      console.warn('[DB] Falha ao remover chaves antigas do cache:', e);
+    }
+    _persistLocal();
+    _setDbStatus({
+      provider: 'supabase',
+      supabaseConnected: true,
+      writesReachSupabase: true,
+      offline: false,
+      lastError: '',
+      ultimoConflito: '',
+    });
+    console.info('[DB] Dados carregados do Supabase.');
+
+    // T8.2: tenta enviar o que ficou pendente de sessoes offline.
+    _reprocessarPendentes().catch((e) => {
+      console.warn('[DB] Falha ao reprocessar escritas pendentes:', e);
+    });
+
+    return Promise.resolve();
+  } catch (e) {
+    if (!_bootAtual(bootGeracao, geracaoAuth)) return Promise.resolve();
+    console.warn('[DB] Falha ao carregar do Supabase. Tentando cache/fallback local.', e);
+    const uid = _usuarioAtual?.id || _uidSessaoLocalSupabase();
+    const temCache = Boolean(uid && _lerMetaCache(uid) && localStorage.getItem(`${DB_CONFIG.LS_KEY}:${uid}`));
+    if (temCache) {
+      return _aplicarFallbackOfflineBoot(escopo);
+    }
+    _setDbStatus({
+      provider: 'local',
+      supabaseConnected: false,
+      writesReachSupabase: false,
+      offline: true,
+      lastError: e?.message || 'Falha ao carregar dados do Supabase.',
+    });
+    return _initLocal();
+  }
+}
+
 async function _initSupabase(escopo = 'admin') {
+  const bootGeracao = ++_bootGeracao;
   _geracaoAuth += 1;
+  const geracaoAuth = _geracaoAuth;
   _sb = _createSupabaseClient();
   // Reinit (ex.: apos login) nao pode anunciar fallback antes de tentar
   // carregar: mantem o status atual se a conexao ja estava provada.
@@ -1410,6 +1676,7 @@ async function _initSupabase(escopo = 'admin') {
       supabaseConfigured: !!(DB_CONFIG.SUPABASE_URL && DB_CONFIG.SUPABASE_KEY),
       supabaseConnected: false,
       writesReachSupabase: false,
+      offline: false,
       lastError: '',
     });
   }
@@ -1431,82 +1698,32 @@ async function _initSupabase(escopo = 'admin') {
   _normalizeDbCollections();
   _applyLocalAppConfig();
 
-  const temSessao = await _resolverSessao();
-  // Rascunho so no painel. No index publico, mesmo logado, o filtro de
-  // `published` continua valendo.
-  _podeVerRascunhos = escopo === 'admin' ? _acessoInterno : false;
-
-  // Sem sessao (ou sem papel/MFA pendente), nao baixa conteudo publico:
-  // o app inteiro agora exige login e a tela de entrada decide o que fazer.
-  if (!temSessao) {
-    _setDbStatus({
-      provider: 'supabase',
-      supabaseConnected: true,
-      writesReachSupabase: false,
-      lastError: DB.motivoUltimoAcesso === 'erro'
-        ? 'Nao foi possivel validar a sessao.'
-        : '',
-    });
-    return Promise.resolve();
-  }
-
-  // O painel administrativo e so para admin/servidor. O index aceita consulta.
-  if (escopo === 'admin' && !_acessoInterno) {
-    DB.motivoUltimoAcesso = 'sem_permissao_admin';
-    return Promise.resolve();
-  }
-
+  const timeoutMs = Number(DB_CONFIG.BOOT_TIMEOUT_MS) > 0
+    ? Number(DB_CONFIG.BOOT_TIMEOUT_MS)
+    : 9000;
+  let timerId = null;
   try {
-    const colecoes = Object.keys(SUPABASE_TABLES).filter(
-      (colecao) => _acessoLeitura || _acessoInterno || !COLECOES_INTERNAS.has(colecao)
-    );
-    await _carregarColecoesSupabase(colecoes.filter((colecao) => colecao !== 'arquivos'));
-    await _carregarColecoesSupabase(['arquivos']);
-    const remoteLayoutConfig = await _loadSupabaseLayoutConfig();
-    if (Object.keys(remoteLayoutConfig).length) {
-      _db.layoutConfig = { ..._db.layoutConfig, ...remoteLayoutConfig };
-      _ensureAppConfig();
-      _persistLocalAppConfig();
-    }
-    // Buckets privados: assina em memoria o que a sessao pode ler. Se falhar,
-    // o app cai no fallback legado (foto/url) ou no placeholder; nunca quebra o boot.
-    try {
-      await DB.resolveStorageUrls();
-    } catch (e) {
-      console.warn('[DB] Falha ao assinar URLs do Storage:', e);
-    }
-    // Apos o Supabase carregar, a chave global antiga nao e mais necessaria e
-    // pode conter PII de sessoes anteriores.
-    try {
-      localStorage.removeItem(DB_CONFIG.LS_KEY);
-      localStorage.removeItem(DB_CONFIG.LEGACY_LS_KEY);
-    } catch (e) {
-      console.warn('[DB] Falha ao remover chaves antigas do cache:', e);
-    }
-    _persistLocal();
-    _setDbStatus({
-      provider: 'supabase',
-      supabaseConnected: true,
-      writesReachSupabase: true,
-      lastError: '',
+    const tarefa = _carregarBootSupabase(escopo, bootGeracao, geracaoAuth);
+    const limite = new Promise((_, reject) => {
+      timerId = setTimeout(() => {
+        if (bootGeracao !== _bootGeracao) return;
+        const erro = new Error('Tempo limite ao carregar o Supabase.');
+        erro.code = 'BOOT_TIMEOUT';
+        reject(erro);
+      }, timeoutMs);
     });
-    console.info('[DB] Dados carregados do Supabase.');
-
-    // T8.2: tenta enviar o que ficou pendente de sessoes offline.
-    _reprocessarPendentes().catch((e) => {
-      console.warn('[DB] Falha ao reprocessar escritas pendentes:', e);
-    });
-
-    return Promise.resolve();
+    return await Promise.race([tarefa, limite]);
   } catch (e) {
-    console.warn('[DB] Falha ao carregar do Supabase. Usando fallback local.', e);
-    _setDbStatus({
-      provider: 'local',
-      supabaseConnected: false,
-      writesReachSupabase: false,
-      lastError: e?.message || 'Falha ao carregar dados do Supabase.',
-    });
-    return _initLocal();
+    if (e?.code === 'BOOT_TIMEOUT') {
+      if (bootGeracao !== _bootGeracao) return Promise.resolve();
+      // Invalida respostas atrasadas da carga que ficou pendente.
+      _geracaoAuth += 1;
+      console.warn('[DB] Tempo limite do Supabase no boot; tentando cache local.');
+      return _aplicarFallbackOfflineBoot(escopo);
+    }
+    throw e;
+  } finally {
+    if (timerId) clearTimeout(timerId);
   }
 }
 
@@ -1847,6 +2064,7 @@ const DB = {
       provider: 'supabase',
       supabaseConnected: true,
       writesReachSupabase: true,
+      offline: false,
       lastError: '',
     });
     await _refreshSupabaseCollection(colecao);
@@ -1967,7 +2185,14 @@ const DB = {
 
   /** Retorna o status atual da conexão/persistência */
   getStatus() {
-    return JSON.parse(JSON.stringify(_dbStatus));
+    const status = JSON.parse(JSON.stringify(_dbStatus));
+    status.offline = status.offline === true;
+    status.ultimoConflito = status.ultimoConflito || '';
+    status.salvoEm = _salvoEm != null
+      ? _salvoEm
+      : (_usuarioAtual?.id ? (_lerMetaCache(_usuarioAtual.id)?.salvoEm ?? null) : null);
+    status.pendentes = _lerPendentes().length;
+    return status;
   },
 
   /** Bloco 8 (T8.2): operacoes aguardando reconexao. */
@@ -2289,6 +2514,10 @@ const DB = {
    * Erro de rede NÃO derruba a sessão; sessão sem papel é 'sem_permissao'.
    */
   async carregarPapel() {
+    // Fase 2.2: offline valido usa o papel da meta da sessao sem chamar a rede.
+    if (DB.motivoUltimoAcesso === 'offline_cache' && DB.papel) {
+      return DB.papel;
+    }
     DB.papel = null;
     if (!_sb) {
       DB.motivoUltimoAcesso = 'sem_sessao';
@@ -2507,6 +2736,8 @@ function _persistLocal() {
   try {
     _persistLocalAppConfig();
     localStorage.setItem(_chaveCacheDb(), JSON.stringify(_db));
+    _salvoEm = Date.now();
+    _gravarMetaCache();
   } catch (e) {
     console.error('[DB] Falha ao salvar no localStorage:', e);
   }

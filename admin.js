@@ -179,6 +179,21 @@ document.addEventListener('DOMContentLoaded', () => {
     instalarFeedbackAcoesAdmin();
     atualizarStatusBanco();
     window.addEventListener('db:status-changed', handleDbStatusChanged);
+    const retryStatus = document.getElementById('admin-db-retry');
+    retryStatus?.addEventListener('click', () => {
+      if (DB.getStatus?.().offline) {
+        if (typeof location !== 'undefined' && typeof location.reload === 'function') location.reload();
+      } else {
+        atualizarStatusBanco();
+      }
+    });
+    window.addEventListener('online', () => {
+      if (DB.getStatus?.().offline) {
+        if (typeof location !== 'undefined' && typeof location.reload === 'function') location.reload();
+      } else {
+        atualizarStatusBanco();
+      }
+    });
     // Sessao compartilhada: se o logout acontecer em outra aba, recarrega para
     // nao deixar PII/rascunhos na tela do admin.
     if (typeof DB.aoMudarSessao === 'function') {
@@ -391,7 +406,39 @@ function renderAdminSectionWithTableAnimation(section, html) {
   }
   if (proximo && typeof proximo.focus === 'function') proximo.focus();
 }
+function formatarHoraStatusAdmin(timestamp) {
+  const data = new Date(Number(timestamp) || Date.now());
+  if (Number.isNaN(data.getTime())) return '';
+  return `${String(data.getHours()).padStart(2, '0')}:${String(data.getMinutes()).padStart(2, '0')}`;
+}
+
+function formatarDataHoraStatusAdmin(timestamp) {
+  const data = new Date(Number(timestamp));
+  if (!timestamp || Number.isNaN(data.getTime())) return '';
+  return `${String(data.getDate()).padStart(2, '0')}/${String(data.getMonth() + 1).padStart(2, '0')} ${formatarHoraStatusAdmin(timestamp)}`;
+}
+
+function textoStatusAdmin(status, pendentes) {
+  if (!status) return '';
+  if (status.ultimoConflito) return String(status.ultimoConflito);
+  if (pendentes > 0) return `${pendentes} alteracao(oes) pendente(s)`;
+  if (status.offline) {
+    const quando = formatarDataHoraStatusAdmin(status.salvoEm);
+    return quando ? `Sem conexão — dados locais de ${quando}` : 'Sem conexão — dados locais';
+  }
+  if (status.provider === 'supabase' && status.writesReachSupabase) {
+    return `Atualizado às ${formatarHoraStatusAdmin(status.salvoEm || Date.now())}`;
+  }
+  if (status.supabaseConfigured) return 'Fallback local';
+  return 'Modo local';
+}
+
 function getDbStatusMessage(status) {
+  if (status.ultimoConflito) return status.ultimoConflito;
+  if (status.offline) {
+    const quando = formatarDataHoraStatusAdmin(status.salvoEm);
+    return `Sem conexão.${quando ? ` Exibindo dados locais de ${quando}.` : ' Exibindo dados locais.'} Anexos e imagens podem não abrir sem conexão.${status.lastError ? ` Motivo: ${status.lastError}` : ''}`;
+  }
   if (status.provider === 'supabase' && status.writesReachSupabase) {
     return 'Supabase conectado. Leituras e gravações ativas.';
   }
@@ -407,26 +454,30 @@ function atualizarStatusBanco() {
 
   const header = document.getElementById('admin-db-status');
   const headerText = document.getElementById('admin-db-status-text');
+  const retry = document.getElementById('admin-db-retry');
   const config = document.getElementById('config-db-status');
   const message = getDbStatusMessage(status);
   const pendentes = DB.getPendingWrites ? DB.getPendingWrites().length : 0;
 
   if (header && headerText) {
     header.classList.remove('is-ok', 'is-warn', 'is-offline');
-    if (pendentes > 0) {
+    if (status.ultimoConflito) {
       header.classList.add('is-offline');
-      headerText.textContent = `${pendentes} alteracao(oes) pendente(s)`;
+    } else if (pendentes > 0 || status.offline) {
+      header.classList.add('is-offline');
     } else if (status.provider === 'supabase' && status.writesReachSupabase) {
       header.classList.add('is-ok');
-      headerText.textContent = 'Supabase online';
     } else if (status.supabaseConfigured) {
       header.classList.add('is-offline');
-      headerText.textContent = 'Fallback local';
     } else {
       header.classList.add('is-warn');
-      headerText.textContent = 'Modo local';
     }
+    headerText.textContent = textoStatusAdmin(status, pendentes);
     header.title = message;
+  }
+
+  if (retry) {
+    retry.hidden = !(status.offline === true || Boolean(status.ultimoConflito));
   }
 
   if (config) {
@@ -450,6 +501,9 @@ function handleDbStatusChanged() {
 
   if (caiuParaFallback) {
     toast('Supabase indisponível. O admin entrou em fallback local; novas alterações podem não persistir no banco.', 'error');
+  }
+  if (atual.ultimoConflito && anterior?.ultimoConflito !== atual.ultimoConflito) {
+    toast(atual.ultimoConflito, 'error');
   }
 }
 
