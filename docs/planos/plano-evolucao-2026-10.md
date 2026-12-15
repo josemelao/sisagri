@@ -1,7 +1,9 @@
 # Plano de evolução — performance, operação e offline
 
-**Status:** vigente (2026-10-27)
+**Status:** vigente (2026-10-28) — blocos 1 e 2 concluídos; bloco 3 descartado.
 **Escopo:** três blocos aprovados pelo dono — performance, admin/operação e PWA.
+O **Bloco 3 (PWA) foi descartado em 2026-10-28** por decisão do dono; o registro
+fica abaixo, na seção do bloco, para consulta futura.
 **Regra geral:** cada fase é um patch local, com teste antes da implementação,
 `npm run check` + `npm run test:e2e` verdes e deploy só com autorização.
 
@@ -30,6 +32,7 @@ conta bytes reais por resposta e o tempo até `#boot-screen.is-hidden`).
 1. **Auditoria:** registrar as 14 tabelas de `SUPABASE_TABLES`.
 2. **PWA:** somente leitura offline; escrita offline continua bloqueada com
    mensagem clara. A fila de pendências existente em `db.js` não será ativada.
+   *(Bloco descartado em 2026-10-28 — ver "Bloco 3".)*
 3. **Prévia de rascunho:** fidelidade total via iframe + `postMessage`.
 
 ## Bloco 1 — Performance
@@ -84,6 +87,11 @@ boot ainda incomodar após 1.1 e 1.2.
 
 ### Fase 2.2 — Histórico de alterações
 
+> **Concluída em 2026-10-28.** Aplicada em `supabase-teste` (versão
+> `20261028144459`) e em produção (versão `20261028150742`), validada pelo
+> dono na tela com login real. Registro completo em
+> `docs/planos/plano-rascunho-admin.txt`.
+
 - Migration `supabase/migrations/0016_audit_log.sql` com tabela `audit_log`
   (`tabela`, `registro_id`, `operacao`, `campos text[]`, `usuario_email`,
   `usuario_id`, `em`, `rotulo`).
@@ -100,14 +108,58 @@ boot ainda incomodar após 1.1 e 1.2.
 
 ### Fase 2.3 — Prévia de rascunho
 
-- Iframe de `index.html` + `postMessage` com o registro; a página pública
-  renderiza o detalhe sem gravar nada e só aceita mensagem de mesma origem com
-  sessão interna.
+> **Concluída em 2026-10-28**, validada pelo dono no navegador (modal
+> "Editar Veículo" → botão Prévia → painel de detalhe). Registro completo em
+> `docs/planos/plano-rascunho-admin.txt`.
+
+- Botão **Prévia** no rodapé dos modais v2, entre Cancelar e Salvar, para as 12
+  coleções com detalhe público; `escalaFerias` e `acessoRapido` não têm prévia.
+  Registro novo (ainda sem `id`) nasce com o botão desabilitado.
+- Iframe de `index.html?previa=1` **por cima** do modal (`z-index: 600`),
+  mostrando só o painel de detalhe público; o resto da página fica oculto por
+  `body.modo-previa`.
+- `postMessage` com handshake: o iframe gera um nonce, avisa o pai
+  (`sisagri-previa-pronta`) e só então recebe o payload. O público exige
+  `origin`, `source === window.parent`, tipo, nonce e coleção na allowlist.
+  Falha de render volta como `sisagri-previa-erro` com o mesmo nonce.
+- O rascunho viaja no payload e vive **só na memória** do iframe
+  (`DB.aplicarPrevia`): nada em URL, `localStorage` ou rede. O registro
+  principal é promovido a `published` apenas na cópia; relacionados só entram
+  se já estiverem `published`.
+- A prévia mostra a **última versão salva** (edição não salva não aparece) e
+  mantém os painéis filhos/netos navegáveis.
 - Proibido abrir URL pública com rascunho: furaria o filtro `publish_status`.
-- Aceite: rascunho visível na prévia e invisível para o anônimo (teste e2e com
-  duas sessões).
+- Sem fallback para a URL pública quando o iframe falha: timeout de 8 s até o
+  handshake + "Tentar novamente".
+- Aceite: rascunho visível na prévia e invisível para o anônimo — coberto por
+  `tests/e2e/previa-rascunho.spec.mjs` (payload com rascunho e com irmão
+  rascunho, que não aparece) e pelos testes unitários do seed.
+
+### Fase 2.4 — Busca do histórico no servidor (só quando o dono pedir)
+
+> **Não fazer agora.** Gatilho: o dono relatar que a busca não acha registro
+> antigo, ou o `audit_log` passar de ~1.000 linhas. Registro operacional em
+> `docs/planos/plano-rascunho-admin.txt` ("SESSAO 2026-10-28 (4)").
+
+- Hoje a busca e a paginação são no cliente sobre as 1.000 linhas carregadas
+  (`AUDITORIA_LIMITE`); a tela avisa quando bate no teto.
+- Coluna gerada `busca text` em `audit_log` (rótulo + tabela + e-mail +
+  `array_to_string(campos)`), com índice `pg_trgm` GIN.
+- `DB.auditoria.listar` ganha `busca` (`.or('busca.ilike.%termo%')`) e
+  `.range()` com `count: 'exact'`; o admin passa a paginar no servidor.
+- Exige migration (SQL Editor; o MCP de produção é read-only) e adição
+  opcional ao contrato de `DB.*`.
 
 ## Bloco 3 — PWA (somente leitura)
+
+> **Descartado em 2026-10-28 por decisão do dono — o bloco inteiro, incluindo o
+> manifest (3.1).** O custo/risco não se paga no uso atual: o app é *pull* e o
+> service worker não sincroniza dados — ele só faz o shell abrir. Um secretário
+> que chega ao sítio sem ter aberto o app antes vê o retrato antigo do aparelho,
+> sem saber que é antigo, o que é pior que a página de erro de hoje. Motivos
+> completos e condições de reavaliação em
+> `docs/planos/plano-rascunho-admin.txt` ("SESSAO 2026-10-28 (3)"). O texto
+> abaixo fica como registro da proposta, **não** como trabalho pendente.
 
 ### Fase 3.1 — Manifest
 
@@ -135,7 +187,8 @@ boot ainda incomodar após 1.1 e 1.2.
 | 3 | 2.1 | `feat(admin): menu lateral responsivo` |
 | 4 | 2.2 (migration + tela) | `feat(auditoria): registra alteracoes` |
 | 5 | 2.3 | `feat(admin): previa de rascunho` |
-| 6–7 | 3.1 e 3.2 | `feat(pwa): manifest` / `feat(pwa): offline` |
+| — | 2.4 (só sob pedido) | `feat(admin): busca do historico no servidor` |
+| 6–7 | 3.1 e 3.2 | **descartado em 2026-10-28** (não faremos) |
 
 ## Fora de escopo
 
@@ -155,7 +208,10 @@ rascunho e sem refactor de passagem.
 
 ## Ações do dono
 
-1. Criar os secrets do CI.
-2. PENDENTE 11: limpeza dos 10 registros de teste e
-   `node scripts/gerar-dados-fallback.mjs`.
+1. ~~Criar os secrets do CI~~ — feito em 2026-10-28 (`SISAGRI_ADMIN_EMAIL` e
+   `SISAGRI_ADMIN_PASSWORD`); o bloco `env:` do `ci.yml` foi descomentado e os
+   6 testes antes pulados passam a rodar a partir do próximo push.
+2. ~~PENDENTE 11: limpeza dos 10 registros de teste~~ — fechado em 2026-10-28:
+   dados limpos, URL do `acesso_rapido` id=2 corrigida e `dados.js` regerado
+   (13 funcionários, 6 manuais, 3 processos, 61 arquivos, 3 veículos).
 3. Confirmar a retenção do log de auditoria (sugestão: 12 meses).

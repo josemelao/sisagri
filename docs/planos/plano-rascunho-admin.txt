@@ -1,28 +1,37 @@
 HANDOFF VIGENTE — SisAgri / Fase 2
-Atualizado em: 2026-10-27
-Branch de trabalho: codex3 (local, rastreia origin/codex/fase3; base main = d210411; main = producao; deploy atual e anterior ao Bloco 12/13)
+Atualizado em: 2026-10-28
+Branch de trabalho: codex/fase3 (main = producao = d9bf4b0, merge de 2026-10-28)
 
 =========================================================================
 ESTADO NESTA MAQUINA (2026-10-22) — leia antes do "ESTADO DO REMOTO"
 =========================================================================
 
-  - Repo em C:\Users\PICHAU\Desktop\SisAgri.
+  - Repo em C:\Users\Usuario\Desktop\SisAgri (antes C:\Users\PICHAU\Desktop\SisAgri).
   - Branch local codex3, rastreando origin/codex/fase3. O trabalho vai nela.
-  - main = producao; origin/main em d210411. O site publicado ainda e anterior
-    ao Bloco 12/13 (hash routing, SEO, robots e sitemap nao estao no ar).
+  - main = producao; origin/main em d9bf4b0 (merge de 2026-10-28). O site
+    publicado ja inclui hash routing, SEO, robots/sitemap, fases 2.2 e 2.3, a
+    correcao dos dois bugs visuais e o fallback com 13 funcionarios.
   - POLITICA DESTA FASE: commit local SIM, push NAO. Nada vai para o remoto
     sem o dono pedir explicitamente.
   - EXCECAO AUTORIZADA em 2026-10-21: push de codex/fase3 (Bloco 11 + registro
     do Bloco 12).
   - EXCECAO AUTORIZADA em 2026-10-22: push de codex/fase3 (Onda 1, Onda 2,
     T12.6, T13.1, T13.2 e registros). O merge para main NAO foi feito.
+  - EXCECAO AUTORIZADA em 2026-10-28: push de codex/fase3 com as fases 2.2
+    e 2.3. O merge para main continua NAO autorizado.
+  - EXCECAO AUTORIZADA em 2026-10-28: push de codex/fase3 com a correcao dos
+    dois bugs visuais (ver SESSAO (5)). O merge para main desta rodada nao foi
+    pedido.
+  - EXCECAO AUTORIZADA em 2026-10-28: MERGE de codex/fase3 em main e push de
+    main (d9bf4b0), a pedido do dono. Deploy do GitHub Pages concluido; site
+    conferido no ar (ver SESSAO (6)).
   - MCPs do OpenCode conectados em 2026-10-21:
       supabase        -> producao yiujxempodimegdoexqo, READ_ONLY
       supabase-teste  -> teste zoywmvuswyosehlddmma, escrita
     Nesta sessao o catalogo do MCP nao expos get_advisors; conferir no
     dashboard antes de afirmar "0 avisos".
-  - Producao conferida em 2026-10-22 via MCP: 13 migrations (0002-0014),
-    16 tabelas; ultima conferencia de avisos em 2026-10-21: 0.
+  - Producao conferida em 2026-10-28 via MCP: 15 migrations (0002-0015 +
+    audit_log), 17 tabelas; ultima conferencia de avisos em 2026-10-21: 0.
   - Teste conferido em 2026-10-22 via MCP: 15 migrations (0001-0014),
     16 tabelas, 3 buckets privados, 0 edge functions; avisos: 0 na ultima
     conferencia.
@@ -31,6 +40,272 @@ ESTADO NESTA MAQUINA (2026-10-22) — leia antes do "ESTADO DO REMOTO"
   - Plano mestre: docs/planos/v2-plano-refatoracao.md.
   - Plano de acoes restantes:
     C:\Users\PICHAU\.opencode\plan\2026-10-22-plano-acoes-restantes.md
+
+=========================================================================
+SESSAO 2026-10-28 — FASE 2.2 CONCLUIDA (HISTORICO DE ALTERACOES) + DEPLOY
+=========================================================================
+
+  - Plano: docs/planos/plano-evolucao-2026-10.md, fase 2.2. Concluida e
+    validada pelo dono em 2026-10-28 (tela "Historico" com login real, ja
+    com a migration aplicada em producao).
+  - Migration 0016_audit_log.sql aplicada em `supabase-teste` (versao
+    20261028144459) e em producao (versao 20261028150742).
+    ATENCAO para as proximas sessoes: o MCP `supabase` (producao) e
+    read-only (`supabase_read_only_user`, sem CREATE em public) e NAO expoe
+    apply_migration. A 0016 foi colada pelo dono no SQL Editor do dashboard
+    e a linha em supabase_migrations.schema_migrations foi inserida na
+    mesma janela. Nao perder tempo tentando DDL por esse MCP.
+  - Banco: public.audit_log com 9 colunas, check insert/update/delete,
+    PK + 3 indices de filtro (em, tabela+em, usuario_email+em), RLS ligada,
+    1 policy de SELECT com pode_editar(), ZERO policy de escrita, `anon`
+    sem select/insert e sem execute em limpar_audit_log, `authenticated`
+    com select mas sem insert; 14 triggers auditar_alteracoes (AFTER
+    insert/update/delete), funcao SECURITY DEFINER com
+    search_path = public, pg_temp.
+  - Privacidade: campos text[] guarda so NOMES de coluna (id e updated_at
+    excluidos). INSERT e DELETE gravam campos '{}'; UPDATE grava o diff;
+    rotulo vem de titulo > nome > assunto, truncado em 120. Nenhum valor
+    de CPF, telefone, chassi ou RENAVAM entra no log. Prova no teste: 0
+    vazamentos na transacao revertida.
+  - Resiliencia: falha da auditoria faz `raise warning` e a gravacao do
+    painel continua (decisao do dono). Importacao em massa pela
+    replace_collection (0013) gera uma linha por item, sem alterar a RPC.
+  - App: DB.auditoria.tabelas() e DB.auditoria.listar() em db.js (somente
+    leitura, allowlist de tabela, teto de 500 linhas, retorno
+    {ok, itens, erro}, nunca lanca) e a secao "Historico" em admin.html /
+    admin.js, com filtro de tabela/usuario/periodo no servidor, busca e
+    paginacao pelo list-controller. Zero botao de escrita. Nenhum contrato
+    de DB.* mudou; publish_status, auth e chaves persistidas intocados.
+  - Retencao: select public.limpar_audit_log(); (12 meses) ou
+    limpar_audit_log(24), restrita a is_admin(). O historico nasce vazio:
+    nada anterior ao deploy e registrado.
+  - Prova: npm run check exit 0 (339 testes, 0 falhas, 23 warnings, guard
+    innerHTML abaixo do baseline); npm run test:e2e 36 passed / 6 skipped /
+    0 failed (skips = login sem credenciais). Producao conferida apos o
+    deploy: 9 colunas, 4 indices, RLS, 1 policy de select, 0 de escrita,
+    14 triggers, security definer, anon bloqueado. Probe anonimo:
+    /rest/v1/audit_log -> 401 (42501); /rest/v1/funcionarios -> 200;
+    /rest/v1/manuais?publish_status=eq.published -> 200;
+    /rest/v1/rpc/limpar_audit_log -> 401. Contagem das 14 tabelas igual
+    antes e depois do deploy (138 linhas).
+  - Deploy nao toca em dado: a 0016 nao faz ALTER, DELETE nem INSERT em
+    tabela de conteudo, entao nao ha vinculo a corrigir. Rollback: drop
+    trigger nas 14 tabelas, drop function limpar_audit_log, drop function
+    registrar_auditoria, drop table audit_log.
+  - Commits: 502ad46 (feat(auditoria): registra alteracoes) e f19e0de
+    (chore: alinha versao do package-lock) + este commit de docs. O push
+    saiu em 2026-10-28, junto com a 2.3; main segue sem merge.
+  - Proximo passo: fase 2.3 — previa de rascunho.
+
+=========================================================================
+SESSAO 2026-10-28 (2) — FASE 2.3 CONCLUIDA (PREVIA DE RASCUNHO)
+=========================================================================
+
+  - Plano: docs/planos/plano-evolucao-2026-10.md, fase 2.3. Concluida e
+    validada pelo dono em 2026-10-28 no navegador (modal "Editar Veiculo" ->
+    botao Previa -> painel de detalhe com o registro).
+  - Desenho aprovado pelo dono: iframe de index.html?previa=1 POR CIMA do
+    modal de edicao (z-index 600), mostrando so o painel de detalhe publico;
+    botao no rodape do modal v2, entre Cancelar e Salvar. Sem fallback para
+    abrir a URL publica quando o iframe falha.
+  - Handshake: o iframe gera um nonce, avisa o pai (sisagri-previa-pronta) e
+    so entao o painel manda o payload. O publico aceita apenas mensagem com
+    origin igual, source === window.parent, tipo, nonce e colecao na
+    allowlist de 12. Falha de render volta como sisagri-previa-erro com o
+    mesmo nonce. O timeout de 8 s vale so ate o "pronta" (depois disso o
+    iframe pode demorar a parsear sem falso erro).
+  - Rascunho so em memoria: DB.aplicarPrevia (db.js, metodo NOVO; nenhum
+    metodo existente mudou de assinatura) escreve em _db, nunca em
+    localStorage nem em rede. O registro principal vira 'published' SO na
+    copia (as buscas getPublished*ById sao fail-closed); relacionados entram
+    apenas se ja forem 'published'. Irmaos publicados da mesma colecao entram
+    DEPOIS do registro da previa, o que mantem os paineis filhos navegaveis.
+    carregarDados() roda depois do seed porque os open* leem as listas do
+    modulo, nao o DB.
+  - Colecoes: as 12 com detalhe publico (agendaEventos, arquivos, avisos,
+    funcionarios, infoJuridico, infoMunicipio, infoOrgaos, manuais,
+    processos, servicos, sistemas, veiculos). escalaFerias e acessoRapido
+    nao tem previa. Registro novo (data-id 0) nasce com o botao desabilitado.
+    A previa mostra a ULTIMA VERSAO SALVA, com o aviso no cabecalho.
+  - Bug pego na validacao do dono: montarBotaoPrevia fazia
+    rodape.insertBefore(botao, salvar), mas o Salvar vive dentro de
+    .footer-actions (nao no .modal-footer). O NotFoundError abortava
+    inicializarModalV2 e o botao nunca aparecia. Corrigido inserindo em
+    salvar.parentNode; o e2e 4 trava o contrato sem precisar de login.
+  - file:// NAO serve para testar esta feature (nem o resto do app):
+    location.origin vira a string "null" e postMessage(payload, "null")
+    lanca SyntaxError. Testar sempre por npm run serve
+    (http://localhost:5173), com Ctrl+Shift+R.
+  - Arquivos: db.js, script.js, admin.js, admin.html, admin.css,
+    css/05-detail.css, eslint.config.js (_habilitarPrevia como global
+    consumido, mesmo padrao de DB/dbInit) + tests/unit/previa-rascunho.test.mjs
+    (25 testes) e tests/e2e/previa-rascunho.spec.mjs (4 testes).
+  - Sem migration e sem mudanca de banco. publish_status, auth, chaves
+    persistidas e o fluxo rascunho/publicado ficaram intocados.
+  - Prova: npm run check exit 0 (364 testes, 0 falhas, 24 warnings; o +1 em
+    relacao a 2.2 e no-unused-vars de _habilitarPrevia, consumido por outro
+    arquivo) e guarda de innerHTML abaixo do baseline; npm run test:e2e 40
+    passed / 6 skipped / 0 failed (skips = login sem credenciais). Prova
+    manual no navegador: botao -> overlay -> iframe em modo-previa -> detalhe
+    "Trator YTO EX854".
+  - Commits: 9f78c05 (feat(admin): previa de rascunho em iframe isolado) e
+    f51231c (test(previa): contratos do handshake, do seed e do botao no
+    modal) + este commit de docs. Push de codex/fase3 autorizado pelo dono em
+    2026-10-28; merge para main nao.
+  - Proximo passo: bloco 3 (PWA) — DESCARTADO em 2026-10-28, ver a sessao
+    seguinte. Restam as pendencias do dono (PENDENTE 11 e PENDENTE 12).
+
+=========================================================================
+SESSAO 2026-10-28 (3) — BLOCO 3 (PWA) DESCARTOU-SE
+=========================================================================
+
+  - Decisao do dono em 2026-10-28: o bloco 3 INTEIRO (3.1 manifest + 3.2
+    service worker) foi descartado por ora. Nao e adiamento com data: fica
+    fora do plano ate o dono reabrir. Nao criar manifest.webmanifest, sw.js
+    nem registro de service worker.
+  - Motivo principal: o app e PULL. dbInit carrega as tabelas do Supabase a
+    cada abertura e grava o retrato no localStorage; nao ha realtime, push
+    nem canal aberto. O SW nao muda isso: ele faz o shell abrir offline e
+    mostra o ultimo retrato do aparelho. Evento gravado as 09:00 pelo admin
+    nao chega ao secretario que abre o app as 14:00 no sitio, sem rede: ele
+    ve o retrato da ultima abertura COM rede.
+  - Risco de confianca maior que o risco tecnico: agenda velha sem aviso de
+    idade leva a decisao errada; hoje a pagina de erro do navegador e
+    honesta.
+  - Custo tecnico maior que o previsto no plano: _initSupabase nao tem
+    timeout (so _erroTransiente trata erro de rede), entao com sinal fraco o
+    boot pode travar dezenas de segundos antes de cair no cache. A 3.2 real
+    seria maior que "um sw.js": timeout no boot + selo "atualizado em HH:MM"
+    + cache do shell.
+  - Outros custos avaliados: SW pegajoso no GitHub Pages (exige
+    skipWaiting/clients.claim, updateViaCache 'none' e rollback); cachear GET
+    do Supabase gravaria resposta autenticada no Cache API, que sobrevive ao
+    logout (PII que o 0015 fechou); fotos e anexos continuariam sem funcionar
+    offline (URL assinada expira e vive so em memoria); precache do shell
+    ~855 KB (index, css, js, vendor supabase-js, fontes e dados.js).
+  - Alternativa operacional adotada no lugar do PWA: abrir o app uma vez com
+    rede antes de ir a campo. O retrato do dia fica no aparelho.
+  - Reavaliar SE, e so entao: (a) houver uso real de consulta em campo com
+    frequencia, (b) o dono aceitar o dado com selo de horario e (c) a 3.2
+    entrar junto com o timeout do dbInit — sem isso o offline nao ajuda.
+  - Ficam de pe, sem depender do PWA e sem prioridade definida: guarda de
+    file:// em abrirPrevia (~3 linhas em admin.js, evita esperar 8 s por um
+    erro que e imediato) e timeout do dbInit.
+  - Estado do repo: nada foi criado nem removido nesta decisao; so os dois
+    planos. main = d210411 ate o merge de 2026-10-28 (ver SESSAO (4)).
+
+=========================================================================
+SESSAO 2026-10-28 (6) — MERGE PARA MAIN E DEPLOY DOS DOIS BUGS VISUAIS
+=========================================================================
+
+  - Autorizado pelo dono em 2026-10-28: merge de codex/fase3 em main.
+    Merge commit d9bf4b0 ("merge: publica a correcao dos bugs visuais e o
+    fallback atualizado"), --no-ff, sem conflito (7 arquivos, +108/-49).
+    Push: b2a20c6..d9bf4b0. Branch de trabalho voltou para codex/fase3.
+  - Antes do merge, nesta mesma rodada:
+      * dados.js regerado por scripts/gerar-dados-fallback.mjs (68cdbf5):
+        13 funcionarios (saem ids 2 Railson e 15 Marcio), 6 manuais,
+        3 processos, 61 arquivos, 3 veiculos. Arquivos id 64 passa ao nome
+        atual da producao ("Modelo - Ordem de Servico - Trator").
+      * PENDENTE 9.3, 11 e 12 fechadas nos planos e bloco `env:` do ci.yml
+        descomentado com os secrets criados pelo dono (0c190b9).
+  - Prova local antes do merge: npm run check exit 0 (368 testes, 0 falhas).
+  - Prova no CI: run #35 (0c190b9, branch) verde nos dois jobs, com o passo
+    E2E em 144 s (antes ~96 s com 6 testes pulados), sinal de que os logins
+    reais rodaram. Pages build de d9bf4b0: success.
+  - Prova no site publicado (https://josemelao.github.io/sisagri/):
+      * dados.js: DB.get("funcionarios").length = 13, processos = 3;
+      * admin.js publicado tem 3 ocorrencias de style="height:38px"
+        (e-mail + Filtrar + Limpar);
+      * script.js publicado tem paiScroll; 09-forms-preview.css publicado tem
+        overscroll-behavior: contain;
+      * processo 3 no ar: pai rolado 500 -> filho cobre 0..800, fundo dentro do
+        filho; fechar devolve 500. Nenhum pageerror.
+  - Observacao de dados (nao corrigida, decisao do dono): infoMunicipio id 4
+    ("Gestao e Lideranca") ainda cita "Railson Rodrigues Do Nascimento" como
+    Subsecretario(a) Municipal. Essa colecao nao e coberta pelo gerador do
+    fallback e o registro continua publicado; se ele saiu do cargo, o texto
+    precisa ser atualizado no painel.
+  - Estado final: main = origin/main = d9bf4b0; codex/fase3 = origin/codex/fase3
+    (1 commit de docs a frente: este registro).
+
+=========================================================================
+SESSAO 2026-10-28 (5) — DOIS BUGS VISUAIS: FILTROS DO HISTORICO E PAINEL FILHO
+=========================================================================
+
+  - Bug 1 (admin): "Filtrar" e "Limpar" do historico apareciam desalinhados.
+    A linha usa `align-items: flex-end`, entao os FUNDOS ja alinhavam; o
+    problema era a altura: botoes `.btn-sm` com 28px contra 38px do select e
+    das datas e 36px do e-mail (input de texto nao tem a altura minima do
+    date). Correcao: `height:38px` inline no #auditoria-email e nos dois
+    botoes. Medido no HTML real a 1100px: os seis ficam em top 343 / bottom
+    381 / height 38. Nenhum outro botao do admin foi tocado.
+  - Bug 2 (index): ao abrir um manual filho, o conteudo do processo aparecia
+    por baixo. Causa: `.manual-filho-panel` e `position: absolute; inset: 0`
+    dentro do `.detail-panel`, que e o container de rolagem (`height: 100vh`,
+    `overflow-y: auto`). O filho se ancora no topo do CONTEUDO, nao na area
+    visivel: com o pai rolado 551px (necessario para chegar nos chips da
+    etapa "Enviar Oficios", 9a de 10), o filho ia para -551..249 e 551px do
+    processo reapareciam embaixo; o cabecalho "Voltar" saia da tela junto.
+    Segundo gatilho: rolar o manual ate o fim encadeava no pai (medido: pai
+    saltava para 551).
+  - Correcao (script.js): `openNestedPanel` guarda `paiPanel`/`paiScroll` no
+    dataset do filho e zera `parent.scrollTop`; `closeChildPanel` devolve a
+    posicao depois de remover o filho. `ensureChildPanel` nao mudou.
+  - Correcao (css/09-forms-preview.css): `overscroll-behavior: contain` no
+    `.manual-filho-panel` para cortar o encadeamento de rolagem.
+  - Vale para todos os pares pai/filho, porque as duas funcoes sao genericas:
+    processo -> manual, sistema -> filho (manual/processo), sistema -> filho
+    -> neto, servico -> filho -> neto e a previa de rascunho (mesmo painel).
+    Verificado no navegador: processo 3 (pai 551 -> filho 0..800, header em
+    20px, roda no fim nao move o pai, fechar devolve 551) e sistema 1 ->
+    processo 1 -> neto (filho 92 -> neto 0..800, fechar devolve 92). Esc com
+    filho aberto fecha limpo e o proximo processo abre normal.
+  - Ficam de fora, por serem outro assunto: arrastar a barra de rolagem do
+    pai com o filho aberto ainda desloca o filho (daria para travar com
+    `:has` + `overflow: hidden`, com mudanca de largura em alguns
+    navegadores) e `100vh` no celular (o certo seria `100dvh`).
+  - Prova: npm run check exit 0 (368 testes, 0 falhas); npm run test:e2e 40
+    passed / 6 skipped / 0 failed. Validado pelo dono em 2026-10-28.
+  - Arquivos: admin.js, script.js, css/09-forms-preview.css (12 linhas).
+
+=========================================================================
+SESSAO 2026-10-28 (4) — BUSCA DO HISTORICO: EVENTO ERRADO, DEBOUNCE E TETO
+=========================================================================
+
+  - Bug relatado pelo dono: "o campo buscar no historico nao faz nada; os
+    filtros funcionam". Causa real: a acao `buscar-auditoria` estava em
+    ACOES_ADMIN_CLIQUE (admin.js) e NAO em ACOES_ADMIN_INPUT. Digitar dispara
+    `input`; o despachante procurava a acao na tabela de input, nao achava e
+    voltava em silencio. Clicar dentro do campo filtrava — foi essa a prova
+    (input -> 2 linhas, clique -> 1).
+  - Correcao: acao movida para ACOES_ADMIN_INPUT + debounce de 200 ms
+    (agendarBuscaAuditoria). O foco/cursor so voltam se o campo ainda estiver
+    ativo. Filtrar, Limpar e paginar chamam liberarBuscaAuditoriaPendente()
+    antes do re-render, senao o texto digitado e ainda nao aplicado se
+    perderia (o render nasce de estado.query).
+  - Teto de leitura 200 -> 1000 (AUDITORIA_LIMITE_PADRAO/MAXIMO em db.js e
+    AUDITORIA_LIMITE em admin.js). Acima do teto a tela mostra "Mostrando os
+    1000 registros mais recentes...". Producao em 2026-10-28: 25 linhas no
+    audit_log.
+  - LIMITACAO CONHECIDA (caminho 2, NAO implementado): busca e paginacao sao
+    no cliente sobre os 1000 carregados. QUANDO O DONO RELATAR "a busca nao
+    acha registro antigo" (ou o log passar de ~1000 linhas), PROPOR: coluna
+    gerada `busca text` em audit_log (rotulo + tabela + usuario_email +
+    array_to_string(campos)) + pg_trgm GIN + `.or(busca.ilike...)` +
+    `.range()` com count exato em DB.auditoria.listar. Resolve busca e
+    paginacao de uma vez; exige migration (SQL Editor; MCP de producao e
+    read-only) e adicao opcional no contrato de DB.*. Nao fazer sem o dono
+    pedir.
+  - Filtros (tabela/usuario/de/ate) continuam no botao "Filtrar": sao
+    consultas ao servidor, nao filtro local; aplicar a cada tecla no e-mail
+    geraria uma query por caractere e perderia o foco. Avaliado e mantido.
+  - Prova: npm run check exit 0 (368 testes, 0 falhas); npm run test:e2e 40
+    passed / 6 skipped / 0 failed. Navegador (secao visivel, sem login):
+    depois de 280 ms, 1 linha; foco em #auditoria-search; cursor na posicao 3.
+  - Arquivos: admin.js, db.js, tests/unit/auditoria.test.mjs (+4 testes).
+  - Merge para main e deploy autorizados pelo dono em 2026-10-28 (fases 2.2,
+    2.3 e esta correcao). main = topo do repositorio apos o push.
 
 =========================================================================
 SESSAO 2026-10-27 (3) — PERFORMANCE: SUBSET DE ICONES E BOOT SEM dados.js
@@ -1291,12 +1566,16 @@ PENDENTE 9 — Bloco 6: o que falta (2026-10-20)
      role = servidor (validado: is_admin false, pode_editar true, meu_papel
      servidor). Rebaixar = insert com 'admin'; remover = delete da linha.
   2. T6.5: FEITO em 2026-10-20 no projeto de teste (232 casos, 0 falhas).
-  3. MASCARAMENTO: ADIADO por decisao do dono em 2026-10-21. Os campos
-     funcionarios.cpf/telefone/email/matricula, veiculos.placa/chassi/renavam
-     e escala_ferias.nome/cargo seguem indo para anon, porque db.js usa
-     select('*'). RISCO ACEITO E DATADO; reavaliar quando o dono pedir ou
-     quando houver requisito de LGPD. Correcao futura exige view/colunas
-     explicitas.
+  3. MASCARAMENTO: FEITO em 2026-10-26 (migration 0015_colunas_publicas,
+     versao 20261026163105). Aplicada em producao depois do codigo com
+     CAMPOS_PUBLICOS (db.js), na ordem exigida pelo cabecalho da migration.
+     anon perdeu SELECT de tabela em funcionarios e veiculos e recebeu so as
+     colunas publicas: sem cpf/telefone/email (funcionarios), sem
+     chassi/renavam (veiculos); matricula, placa e localizacao continuam
+     publicas. escala_ferias fechou para anon e a policy autenticada passou a
+     exigir pode_editar(). authenticated mantem tabela e PII.
+     Historico: era ADIADO por decisao do dono em 2026-10-21 (risco aceito e
+     datado); foi executado em 2026-10-26.
   4. PROMOCAO PELO PAINEL: futuro. app_admins nao tem policy de leitura;
      precisa de RPC security definer checando is_admin().
 
@@ -1331,6 +1610,14 @@ PENDENTE 10 — graphify com DOCUMENTACAO (build semantico, decisao do dono 2026
   nao muda codigo nem banco. Sem pressa.
 
 PENDENTE 11 — LIMPEZA DOS DADOS DE TESTE EM PRODUCAO (acao do dono)
+  [FECHADA 2026-10-28] O dono fez a limpeza pelo painel. Conferido por
+  SELECT read-only em producao: 0 registros para funcionarios 18, manuais 7,
+  processos 5, veiculos 4 e 5, arquivos 67 e avisos 2 (os 10 "claros" e os 2
+  "despublicar e revisar" nao existem mais). O acesso_rapido id=2 tambem foi
+  corrigido: SELECT read-only confirma
+  https://sh-pro92.hostgator.com.br:2096/ (sem o cpsess de sessao). O
+  fallback foi regerado depois da limpeza (ver PENDENTE 12).
+  Historico da pendencia (texto original):
   O MCP de producao e READ_ONLY; a execucao e pelo painel administrativo.
   Antes: exportar os dados pelo painel e guardar fora do repo (backup).
   Excluir (10 registros claros):
@@ -1400,13 +1687,21 @@ SESSAO 2026-10-26 - ACESSO POR PERFIL (MASCARAMENTO + LOGIN NO INDEX)
     25 passed / 3 skipped / 1 falha intermitente pre-existente em
     acessibilidade (teste 2, detalhe de processo). O teste 9 confirma no
     navegador que o payload anon de funcionarios/veiculos nao tem PII.
-  - PENDENTE 12 (parcial, 2026-10-26): codigo publicado em main (98e23e9) e
+  - PENDENTE 12 (FECHADA 2026-10-28): codigo publicado em main (98e23e9) e
     0015 aplicada em producao (versao 20261026163105), depois do deploy. Prova
     REST anon: cpf/telefone/email 401, chassi/renavam 401, escala 401;
     nome/matricula e placa/localizacao 200. Index abriu com 16 funcionarios e
-    5 veiculos sem erro de JS; admin abriu no login. Resta testar login real de
-    admin/servidor no index (SISAGRI_ADMIN_EMAIL/SISAGRI_ADMIN_PASSWORD no
-    e2e). Depois da limpeza do PENDENTE 11, rodar de novo o gerador do fallback.
+    5 veiculos sem erro de JS; admin abriu no login.
+    Fallback regerado em 2026-10-28 com node scripts/gerar-dados-fallback.mjs:
+    {"funcionarios":13,"manuais":6,"processos":3,"arquivos":61,"veiculos":3}.
+    Diff em dados.js: saem os ids 2 (Railson) e 15 (Marcio), que nao estao mais
+    publicados; arquivos id 64 passa ao nome atual da producao ("Modelo -
+    Ordem de Servico - Trator"). acessoRapido id 2 mantem a URL corrigida.
+    npm run check exit 0 (368 testes, 0 falhas).
+    Login real no e2e: o dono criou os secrets SISAGRI_ADMIN_EMAIL e
+    SISAGRI_ADMIN_PASSWORD no GitHub em 2026-10-28 e o bloco `env:` do
+    .github/workflows/ci.yml foi descomentado; os 6 testes hoje pulados passam
+    a rodar no CI a partir do proximo push (primeira prova real).
   - Endurecimento pos-revisao (15461f3): logout captura o uid da sessao antes
     de sair, limpa o HTML dos detalhes imediatamente (PII nao fica no DOM) e o
     index escuta SIGNED_IN/SIGNED_OUT para refletir login/logout feito em outra

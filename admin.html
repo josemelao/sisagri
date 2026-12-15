@@ -134,6 +134,9 @@
         <i class="ph-bold ph-globe"></i> Órgãos Externos
       </div>
       <div class="admin-nav-divider"></div>
+      <div class="admin-nav-item" data-section="auditoria">
+        <i class="ph-bold ph-clock-counter-clockwise"></i> Histórico
+      </div>
       <div class="admin-nav-item" data-section="configuracoes">
         <i class="ph-bold ph-gear"></i> Configurações
       </div>
@@ -170,6 +173,9 @@
       <section class="admin-section" id="section-infoJuridico"></section>
       <section class="admin-section" id="section-infoMunicipio"></section>
       <section class="admin-section" id="section-infoOrgaos"></section>
+
+      <!-- HISTÓRICO (fase 2.2) -->
+      <section class="admin-section" id="section-auditoria"></section>
 
       <!-- CONFIGURAÇÕES -->
       <section class="admin-section" id="section-configuracoes">
@@ -234,6 +240,24 @@
   <div class="modal-box" id="modal-box">
     <button class="modal-close" data-acao="fechar-modal" aria-label="Fechar modal"><i class="ph-bold ph-x"></i></button>
     <div id="modal-content"></div>
+  </div>
+</div>
+
+<!-- Prévia de rascunho (fase 2.3): iframe somente leitura por cima do modal -->
+<div class="preview-overlay" id="preview-overlay" hidden role="dialog" aria-modal="true" aria-label="Prévia do rascunho">
+  <div class="preview-box">
+    <div class="preview-head">
+      <span class="preview-title">Prévia do rascunho</span>
+      <span class="preview-hint">Última versão salva</span>
+      <button class="btn btn-ghost btn-sm" data-acao="fechar-previa" aria-label="Fechar prévia"><i class="ph-bold ph-x"></i> Fechar</button>
+    </div>
+    <div class="preview-body">
+      <iframe id="preview-frame" class="preview-frame" title="Prévia do rascunho" src="about:blank"></iframe>
+      <div class="preview-state" id="preview-estado" hidden>
+        <p id="preview-estado-texto">Não foi possível carregar a prévia.</p>
+        <button class="btn btn-primary btn-sm" data-acao="tentar-previa">Tentar novamente</button>
+      </div>
+    </div>
   </div>
 </div>
 
