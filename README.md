@@ -20,6 +20,7 @@ framework. A persistência usa **Supabase** quando configurado e mantém
 | `dados.js` | snapshot de fallback em `window.DADOS_INICIAIS` |
 | `db.js` | camada de persistência, Supabase, sessão e URLs assinadas |
 | `js/core/utils.js` | `escapeHtml`, `escapeAttr` e utilitários compartilhados |
+| `js/core/auth-ui.js` | login/MFA, recuperação de senha e inatividade compartilhados |
 | `js/admin/list-controller.js` | controle reutilizável das listas do admin |
 | `scripts/` | servidor local e guardas de qualidade |
 | `tests/unit/` | testes unitários (`node:test`) |
@@ -108,11 +109,12 @@ no repositório privado de operação (`docs/qualidade/linha-de-base-lint.md`).
   chave anon do `db.js`, importa só `published`, exclui os ids de teste e nunca
   grava PII (`cpf`, `matricula`, `chassi`, `renavam`). A escala de férias não
   entra no fallback: é staff-only.
-- No index, o visitante anônimo vê a ficha pública (nome, cargo, matrícula e
-  dados institucionais). CPF, telefone, e-mail, chassi e RENAVAM exigem login
-  de admin/servidor. Relatórios, a escala de férias e o bloco Acesso Rápido do
-  dashboard também ficam ocultos para o anônimo. A sessão é a mesma do painel
-  admin (`dbInit({ escopo: 'publico' })`).
+- O index e o admin exigem login: sem sessão, o visitante vê apenas o gate de
+  acesso, sem sidebar nem conteúdo. O papel `consulta` lê somente conteúdo
+  publicado e sem PII; `servidor` lê tudo e edita; `admin` também exclui e
+  acessa Configurações/Usuários. A sessão é a mesma do painel admin
+  (`dbInit({ escopo: 'publico' })`). MFA TOTP é exigido do admin; a inatividade
+  é configurável em 30/60/360 minutos.
 - A migration `0015_colunas_publicas.sql` revoga o SELECT de tabela do `anon`
   em `funcionarios`/`veiculos`, concede só as colunas públicas e fecha
   `escala_ferias`. Foi aplicada em produção em 2026-10-26, depois do deploy do

@@ -32,6 +32,7 @@ SMADER — Sistema Interno da Secretaria de Agricultura
   --radius-sm: 8px;
   --radius-md: 14px;
   --radius-lg: 20px;
+  --danger: #b42318;
 
   --shadow-sm: 0 1px 4px rgba(0,0,0,0.06);
   --shadow-md: 0 4px 20px rgba(0,0,0,0.09);

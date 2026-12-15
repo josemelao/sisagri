@@ -704,7 +704,7 @@ document.addEventListener("DOMContentLoaded", () => {
   iniciarProgressoBoot("Carregando sistema", "Conectando ao banco e preparando a p\u00e1gina inicial.", 8);
   // dbInit() carrega os dados (localStorage ou dados.js)
   // e s\u00f3 ent\u00e3o renderiza a aplica\u00e7\u00e3o
-  dbInit({ escopo: "publico" }).then(() => {
+  dbInit({ escopo: "publico" }).then(async () => {
     setBootProgress(Math.max(bootProgressoAtual, 46), "Dados carregados", "Organizando os m\u00f3dulos e sincronizando as informa\u00e7\u00f5es iniciais.");
     carregarDados();
     initDate();
@@ -719,6 +719,7 @@ document.addEventListener("DOMContentLoaded", () => {
     initAuthPublico();
     modulosInicializados.add("dashboard");
     setBootProgress(Math.max(bootProgressoAtual, 78), "Renderizando interface", "Montando o dashboard inicial e finalizando a experi\u00eancia.");
+    await configurarEntradaAuth();
     return waitForInitialPaint();
   }).then(() => {
     if (bootState.screen) {
@@ -1298,8 +1299,61 @@ function paginaDoHash() {
    Mesma sessao do admin. O login so libera dados internos; o filtro
    de `published` continua valendo no index.
    ============================================================ */
+function mostrarGateLogin(mensagem = "") {
+  const overlay = document.getElementById("login-overlay");
+  const erro = document.getElementById("login-erro");
+  const email = document.getElementById("login-email");
+  if (!overlay) return;
+  overlay.hidden = false;
+  document.body.classList.add("auth-gate-open", "auth-modal-open");
+  if (erro) {
+    erro.textContent = mensagem || "";
+    erro.hidden = !mensagem;
+  }
+  setTimeout(() => email?.focus(), 30);
+}
+
+function esconderGateLogin() {
+  const overlay = document.getElementById("login-overlay");
+  if (overlay) overlay.hidden = true;
+  document.body.classList.remove("auth-gate-open", "auth-modal-open");
+}
+
+/**
+ * Decide a tela inicial depois do boot: gate de login, desafio MFA ou app.
+ * Tambem e chamada depois de login/logout para refletir a nova sessao.
+ */
+async function configurarEntradaAuth() {
+  const aviso = window.SisAuth?.consumirAviso ? window.SisAuth.consumirAviso() : "";
+  if (DB.motivoUltimoAcesso === "mfa_pendente") {
+    mostrarGateLogin("Confirme o codigo do autenticador para continuar.");
+    const ok = window.SisAuth?.abrirMfa
+      ? await window.SisAuth.abrirMfa("admin", {
+        onCancel: async () => { await DB.sair().catch(() => {}); location.reload(); },
+      })
+      : false;
+    if (ok) {
+      await recarregarAposAuth();
+      esconderGateLogin();
+    }
+    return;
+  }
+  if (DB.motivoUltimoAcesso === "erro") {
+    mostrarGateLogin("Nao foi possivel validar a sessao. Tente novamente.");
+    return;
+  }
+  if (!DB.autenticado()) {
+    mostrarGateLogin(aviso);
+    return;
+  }
+  esconderGateLogin();
+  if (window.SisAuth?.iniciarInatividade) {
+    window.SisAuth.iniciarInatividade({ aoExpirar: () => location.reload() });
+  }
+  atualizarAuthUI();
+}
+
 function initAuthPublico() {
-  const btnEntrar = document.getElementById("auth-entrar");
   const btnSair = document.getElementById("auth-sair");
   const overlay = document.getElementById("login-overlay");
   const form = document.getElementById("login-form");
@@ -1308,47 +1362,30 @@ function initAuthPublico() {
   const erro = document.getElementById("login-erro");
   const submit = document.getElementById("login-submit");
   const fechar = document.getElementById("login-close");
+  const forgot = document.getElementById("login-forgot");
 
-  if (!btnEntrar || !overlay || !form) return;
+  if (!overlay || !form) return;
 
-  const abrirModal = () => {
-    if (erro) erro.hidden = true;
-    overlay.hidden = false;
-    document.body.classList.add("auth-modal-open");
-    setTimeout(() => inputEmail?.focus(), 20);
-  };
-
-  const fecharModal = () => {
-    overlay.hidden = true;
-    document.body.classList.remove("auth-modal-open");
-  };
-
-  btnEntrar.addEventListener("click", abrirModal);
-  fechar?.addEventListener("click", fecharModal);
-
-  // Só fecha quando o gesto inteiro começa e termina no backdrop. Arrastar
-  // texto de dentro do modal e soltar fora não deve fechar a janela.
-  let pointerDownNoBackdrop = false;
-  overlay.addEventListener("pointerdown", (event) => {
-    pointerDownNoBackdrop = event.target === overlay;
+  fechar?.addEventListener("click", () => {
+    if (!document.body.classList.contains("auth-gate-open")) esconderGateLogin();
   });
-  overlay.addEventListener("pointerup", (event) => {
-    const fecharAgora = pointerDownNoBackdrop && event.target === overlay;
-    pointerDownNoBackdrop = false;
-    if (fecharAgora) fecharModal();
-  });
-  overlay.addEventListener("pointercancel", () => {
-    pointerDownNoBackdrop = false;
+  forgot?.addEventListener("click", () => {
+    if (window.SisAuth?.abrirRecuperacao) window.SisAuth.abrirRecuperacao();
   });
 
+  // O gate nao fecha no backdrop/Esc: a unica saida e autenticar.
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !overlay.hidden) fecharModal();
+    if (event.key === "Escape" && !overlay.hidden && !document.body.classList.contains("auth-gate-open")) {
+      esconderGateLogin();
+    }
   });
 
   btnSair?.addEventListener("click", async () => {
     btnSair.disabled = true;
     try {
+      window.SisAuth?.pararInatividade?.();
       await recarregarAposAuth(() => DB.sair());
+      mostrarGateLogin();
     } finally {
       btnSair.disabled = false;
     }
@@ -1360,13 +1397,13 @@ function initAuthPublico() {
     if (submit) submit.disabled = true;
 
     let sessaoAtualizada = false;
+    authRecarregando = true;
     mostrarBootSessao("Validando acesso", "Conferindo suas credenciais...");
 
     try {
       const email = String(inputEmail?.value || "").trim();
       const senha = String(inputSenha?.value || "");
       const resultado = await DB.entrar(email, senha);
-
       if (!resultado.ok) {
         if (erro) {
           erro.textContent = resultado.erro;
@@ -1375,52 +1412,59 @@ function initAuthPublico() {
         return;
       }
 
-      const staff = await DB.isStaff();
-      if (!staff) {
-        if (DB.motivoUltimoAcesso === 'erro') {
-          // Falha de rede/RPC nao prova falta de permissao: nao derruba a sessao
-          // compartilhada com o admin.
+      const papel = await DB.carregarPapel();
+      if (!papel) {
+        if (DB.motivoUltimoAcesso === "erro") {
           if (erro) {
-            erro.textContent = "N\u00e3o foi poss\u00edvel validar seu acesso agora. Tente novamente.";
+            erro.textContent = "Nao foi possivel validar seu acesso agora. Tente novamente.";
             erro.hidden = false;
           }
           return;
         }
         await DB.sair();
         if (erro) {
-          erro.textContent = "Esta conta n\u00e3o tem acesso interno.";
+          erro.textContent = "Esta conta nao tem acesso ao SisAgri.";
           erro.hidden = false;
         }
         return;
       }
 
+      if (papel === "admin") {
+        const okMfa = window.SisAuth?.abrirMfa
+          ? await window.SisAuth.abrirMfa("admin", {
+            onCancel: async () => { await DB.sair().catch(() => {}); },
+          })
+          : false;
+        if (!okMfa) {
+          await DB.sair().catch(() => {});
+          if (erro) {
+            erro.textContent = "Confirme o autenticador para entrar.";
+            erro.hidden = false;
+          }
+          return;
+        }
+      }
+
       await recarregarAposAuth();
       sessaoAtualizada = true;
       form.reset();
-      fecharModal();
+      esconderGateLogin();
+      window.SisAuth?.iniciarInatividade?.({ aoExpirar: () => location.reload() });
     } catch (falhaLogin) {
       console.error("[App] Falha inesperada no login.", falhaLogin);
       if (erro) {
-        erro.textContent = "N\u00e3o foi poss\u00edvel concluir o acesso agora. Tente novamente.";
+        erro.textContent = "Nao foi possivel concluir o acesso agora. Tente novamente.";
         erro.hidden = false;
       }
     } finally {
       if (!sessaoAtualizada) {
-        await finalizarBootSessao("Acesso n\u00e3o conclu\u00eddo", "Confira os dados e tente novamente.");
+        authRecarregando = false;
+        await finalizarBootSessao("Acesso nao concluido", "Confira os dados e tente novamente.");
       }
       if (submit) submit.disabled = false;
     }
   });
 
-  // Sessao valida sem papel: encerra para nao deixar sessao orfa no navegador.
-  // Erro de rede nao conta como falta de permissao: mantem a sessao.
-  if (DB.usuarioAtual() && !acessoInternoAtivo() && DB.motivoUltimoAcesso === "sem_permissao") {
-    DB.sair().catch((e) => console.warn("[App] Falha ao encerrar sessao sem papel.", e));
-  }
-
-  // Sessao compartilhada entre abas: se o admin sair em outra aba, o index
-  // precisa parar de exibir PII. O flag evita recarregar duas vezes quando o
-  // login/logout acontece aqui.
   identidadeAuthAnterior = DB.usuarioAtual()?.id || null;
   DB.aoMudarSessao((evento, sessao) => {
     const identidadeAtual = sessao?.user?.id || null;
@@ -1429,15 +1473,14 @@ function initAuthPublico() {
       identidadeAtual,
       identidadeAuthAnterior,
     );
-
     if (deveRecarregar) {
       identidadeAuthAnterior = evento === "SIGNED_OUT" ? null : identidadeAtual;
     }
-
     if (!deveRecarregar || authRecarregando) return;
     recarregarAposAuth().catch((e) => console.warn("[App] Falha ao recarregar sessao.", e));
   });
 
+  window.SisAuth?.registrarRecuperacao?.();
   atualizarAuthUI();
 }
 
@@ -1482,6 +1525,7 @@ async function recarregarAposAuth(acao) {
 
     const config = MODULE_SYNC[paginaAtiva];
     if (config && typeof config.render === "function") config.render();
+    await configurarEntradaAuth();
   } finally {
     ultimaSyncFeriasEm = 0;
     ultimaRevalidacaoAcessoEm = Date.now();
@@ -1491,9 +1535,12 @@ async function recarregarAposAuth(acao) {
   }
 }
 
-/** Mostra Entrar ou a sessao; esconde itens restritos para o anonimo. */
+/** Mostra a sessao; esconde itens restritos para quem nao e staff. */
 function atualizarAuthUI() {
   const interno = acessoInternoAtivo();
+  const autenticado = (typeof DB !== "undefined" && typeof DB.autenticado === "function"
+    ? DB.autenticado()
+    : false) || interno;
   const usuario = typeof DB !== "undefined" && typeof DB.usuarioAtual === "function"
     ? DB.usuarioAtual()
     : null;
@@ -1501,13 +1548,15 @@ function atualizarAuthUI() {
   const box = document.getElementById("auth-usuario");
   const email = document.getElementById("auth-email");
   const navRel = document.getElementById("nav-relatorios");
+  const navAdmin = document.getElementById("nav-admin");
   const dashEscala = document.getElementById("dash-escala");
   const dashAcesso = document.getElementById("dash-acesso");
 
-  if (btnEntrar) btnEntrar.hidden = interno;
-  if (box) box.hidden = !interno;
-  if (email) email.textContent = interno && usuario ? (usuario.email || "Sess\u00e3o interna") : "";
+  if (btnEntrar) btnEntrar.hidden = autenticado;
+  if (box) box.hidden = !autenticado;
+  if (email) email.textContent = autenticado && usuario ? (usuario.email || "Sess\u00e3o interna") : "";
   if (navRel) navRel.hidden = !interno;
+  if (navAdmin) navAdmin.hidden = !interno;
   if (dashEscala) dashEscala.hidden = !interno;
   if (dashAcesso) dashAcesso.hidden = !interno;
 }

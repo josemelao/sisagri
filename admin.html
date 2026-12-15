@@ -16,6 +16,7 @@
   <script src="js/core/utils.js"></script>
   <script src="vendor/supabase-js/supabase-js-2.118.0.js"></script>
   <script src="db.js"></script>
+  <script src="js/core/auth-ui.js"></script>
 <script src="js/admin/list-controller.js"></script>
   <link rel="stylesheet" href="admin.css" />
 </head>
@@ -42,6 +43,7 @@
     <input type="email" id="login-email" placeholder="E-mail do admin" autocomplete="username" />
     <input type="password" id="login-senha" placeholder="Senha de acesso" autocomplete="current-password" />
     <button data-acao="fazer-login"><i class="ph-bold ph-sign-in"></i> Entrar</button>
+    <button type="button" class="login-forgot" id="login-forgot">Esqueci minha senha</button>
     <a href="index.html" class="login-home-link">Ir para página inicial</a>
     <div class="login-error" id="login-error"></div>
   </div>
@@ -137,6 +139,9 @@
       <div class="admin-nav-item" data-section="auditoria">
         <i class="ph-bold ph-clock-counter-clockwise"></i> Histórico
       </div>
+      <div class="admin-nav-item" data-section="usuarios" data-admin-only="true">
+        <i class="ph-bold ph-user-gear"></i> Usuários
+      </div>
       <div class="admin-nav-item" data-section="configuracoes">
         <i class="ph-bold ph-gear"></i> Configurações
       </div>
@@ -176,6 +181,7 @@
 
       <!-- HISTÓRICO (fase 2.2) -->
       <section class="admin-section" id="section-auditoria"></section>
+      <section class="admin-section" id="section-usuarios"></section>
 
       <!-- CONFIGURAÇÕES -->
       <section class="admin-section" id="section-configuracoes">
@@ -227,6 +233,28 @@
                 <i class="ph-bold ph-floppy-disk"></i> Salvar ordenacao
               </button>
             </div>
+          </div>
+          <div class="form-group">
+            <label>Encerrar sessao por inatividade</label>
+            <p style="font-size:.82rem;color:var(--text-secondary);margin-bottom:8px">
+              O app encerra a sessao e limpa o cache local depois desse periodo sem atividade.
+            </p>
+            <select id="config-sessao-inatividade">
+              <option value="30">30 minutos</option>
+              <option value="60">1 hora</option>
+              <option value="360">6 horas</option>
+            </select>
+            <div style="margin-top:10px">
+              <button class="btn btn-primary" data-acao="salvar-config-seguranca">
+                <i class="ph-bold ph-floppy-disk"></i> Salvar seguranca
+              </button>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Autenticacao em dois fatores</label>
+            <p id="config-mfa-status" style="font-size:.82rem;color:var(--text-secondary);margin-bottom:8px">
+              O admin precisa cadastrar um autenticador TOTP no login.
+            </p>
           </div>
         </div>
       </section>

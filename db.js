@@ -307,8 +307,113 @@ let _podeVerRascunhos = false;
 /** True quando ha sessao com `pode_editar()` (admin ou servidor). */
 let _acessoInterno = false;
 
+/** True quando existe qualquer sessao com papel (admin, servidor ou consulta). */
+let _autenticado = false;
+
+/** True quando a sessao pode ler o conteudo publicado (qualquer papel). */
+let _podeConsultar = false;
+
 /** True quando a pagina e o index publico (nunca mostra rascunho). */
 let _modoPublico = false;
+
+/** Relacoes publicas usadas pelo papel consulta (sem PII). */
+const SUPABASE_VIEWS = {
+  funcionarios: 'funcionarios_publico',
+  veiculos: 'veiculos_publico',
+};
+
+/**
+ * Situacao de MFA do usuario logado. Nao lanca: devolve ok:false em falha.
+ * `precisaDesafiar` = tem fator verificado e o JWT ainda esta em aal1.
+ * `precisaCadastrar` = admin ainda sem fator (o app exige o cadastro).
+ */
+async function _mfaSituacao() {
+  if (!_sb?.auth?.mfa) {
+    return { ok: false, erro: 'MFA indisponivel.', currentLevel: 'aal1', nextLevel: 'aal1', temFator: false, precisaDesafiar: false, precisaCadastrar: false, fatores: [] };
+  }
+  try {
+    const [nivel, fatores] = await Promise.all([
+      _sb.auth.mfa.getAuthenticatorAssuranceLevel(),
+      _sb.auth.mfa.listFactors(),
+    ]);
+    if (nivel?.error) throw nivel.error;
+    if (fatores?.error) throw fatores.error;
+    const totp = (fatores?.data?.totp || []).filter((f) => f && f.status === 'verified');
+    const currentLevel = nivel?.data?.currentLevel || 'aal1';
+    const nextLevel = nivel?.data?.nextLevel || currentLevel;
+    return {
+      ok: true,
+      currentLevel,
+      nextLevel,
+      temFator: totp.length > 0,
+      precisaDesafiar: totp.length > 0 && currentLevel !== 'aal2',
+      precisaCadastrar: totp.length === 0,
+      fatores: totp,
+    };
+  } catch (e) {
+    console.warn('[DB] Falha ao consultar MFA:', e);
+    return { ok: false, erro: e?.message || 'Falha ao consultar MFA.', currentLevel: 'aal1', nextLevel: 'aal1', temFator: false, precisaDesafiar: false, precisaCadastrar: false, fatores: [] };
+  }
+}
+
+/**
+ * Resolve a sessao e o papel de UMA vez por boot. Diferente da resolucao
+ * historica por `pode_editar()`, aqui o papel `consulta` tambem conta como
+ * sessao autenticada. Admin com MFA pendente nao carrega dados (fail-closed).
+ */
+async function _resolverSessao() {
+  _usuarioAtual = null;
+  _autenticado = false;
+  _podeConsultar = false;
+  _acessoInterno = false;
+  DB.papel = null;
+  if (!_sb) {
+    DB.motivoUltimoAcesso = 'sem_sessao';
+    return false;
+  }
+  try {
+    const { data: sessao, error: erroSessao } = await _sb.auth.getSession();
+    if (erroSessao || !sessao?.session) {
+      DB.motivoUltimoAcesso = erroSessao ? 'erro' : 'sem_sessao';
+      return false;
+    }
+    _usuarioAtual = {
+      id: sessao.session.user?.id || null,
+      email: sessao.session.user?.email || '',
+    };
+    const { data: papel, error: erroRpc } = await _sb.rpc('meu_papel');
+    if (erroRpc) {
+      DB.motivoUltimoAcesso = 'erro';
+      return false;
+    }
+    const valido = papel === 'admin' || papel === 'servidor' || papel === 'consulta';
+    DB.papel = valido ? papel : null;
+    if (!DB.papel) {
+      DB.motivoUltimoAcesso = 'sem_permissao';
+      return false;
+    }
+    _autenticado = true;
+    _podeConsultar = true;
+    _acessoInterno = papel === 'admin' || papel === 'servidor';
+    if (papel === 'admin') {
+      const mfa = await _mfaSituacao();
+      if (!mfa.ok) {
+        DB.motivoUltimoAcesso = 'erro';
+        return false;
+      }
+      if (mfa.precisaDesafiar || mfa.precisaCadastrar) {
+        DB.motivoUltimoAcesso = 'mfa_pendente';
+        return false;
+      }
+    }
+    DB.motivoUltimoAcesso = 'ok';
+    return true;
+  } catch (e) {
+    console.warn('[DB] Falha ao resolver a sessao:', e);
+    DB.motivoUltimoAcesso = 'erro';
+    return false;
+  }
+}
 
 /** Dados basicos do usuario logado: { id, email } ou null. */
 let _usuarioAtual = null;
@@ -733,7 +838,8 @@ async function _loadSupabaseCollection(colecao) {
     return;
   }
 
-  const tabela = SUPABASE_TABLES[colecao];
+  const relacaoPublica = !_acessoInterno && _podeConsultar ? SUPABASE_VIEWS[colecao] : null;
+  const tabela = relacaoPublica || SUPABASE_TABLES[colecao];
   const columns = _colunasDaColecao(colecao, _acessoInterno);
   let consulta = _sb.from(tabela).select(columns);
   // Bloco 7 (T7.1): segunda camada do gate de rascunho. A RLS ja bloqueia o
@@ -1220,10 +1326,30 @@ async function _initSupabase(escopo = 'admin') {
   _normalizeDbCollections();
   _applyLocalAppConfig();
 
-  _acessoInterno = await _resolverAcessoInterno();
+  const temSessao = await _resolverSessao();
   // Rascunho so no painel. No index publico, mesmo logado, o filtro de
   // `published` continua valendo.
   _podeVerRascunhos = escopo === 'admin' ? _acessoInterno : false;
+
+  // Sem sessao (ou sem papel/MFA pendente), nao baixa conteudo publico:
+  // o app inteiro agora exige login e a tela de entrada decide o que fazer.
+  if (!temSessao) {
+    _setDbStatus({
+      provider: 'supabase',
+      supabaseConnected: true,
+      writesReachSupabase: false,
+      lastError: DB.motivoUltimoAcesso === 'erro'
+        ? 'Nao foi possivel validar a sessao.'
+        : '',
+    });
+    return Promise.resolve();
+  }
+
+  // O painel administrativo e so para admin/servidor. O index aceita consulta.
+  if (escopo === 'admin' && !_acessoInterno) {
+    DB.motivoUltimoAcesso = 'sem_permissao_admin';
+    return Promise.resolve();
+  }
 
   try {
     const colecoes = Object.keys(SUPABASE_TABLES).filter(
@@ -1850,8 +1976,158 @@ const DB = {
    */
   motivoUltimoAcesso: 'sem_sessao',
 
-  /** Papel do usuário logado: 'admin', 'servidor' ou null (Bloco 6). */
+  /** Papel do usuário logado: 'admin', 'servidor', 'consulta' ou null. */
   papel: null,
+
+  /** True quando existe sessao com qualquer papel. */
+  autenticado() {
+    return _autenticado === true;
+  },
+
+  /** True quando a sessao pode ler conteudo publicado (qualquer papel). */
+  podeConsultar() {
+    return _podeConsultar === true;
+  },
+
+  /** Situacao de MFA para a UI (desafio/cadastro). */
+  mfaSituacao() {
+    return _mfaSituacao();
+  },
+
+  /**
+   * Login/recovery/MFA. Wrappers finos: nunca derrubam a UI; devolvem
+   * { ok, erro } para o fluxo de autenticacao decidir.
+   */
+  async mfaInscreverTotp(nome = 'SisAgri') {
+    if (!_sb?.auth?.mfa) return { ok: false, erro: 'MFA indisponivel.' };
+    try {
+      const { data, error } = await _sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: nome });
+      if (error) return { ok: false, erro: error.message || 'Falha ao iniciar MFA.' };
+      return { ok: true, factorId: data?.id, qrCode: data?.totp?.qr_code, secret: data?.totp?.secret };
+    } catch (e) {
+      return { ok: false, erro: e?.message || 'Falha ao iniciar MFA.' };
+    }
+  },
+
+  async mfaConfirmarTotp(factorId, codigo) {
+    if (!_sb?.auth?.mfa || !factorId) return { ok: false, erro: 'MFA indisponivel.' };
+    try {
+      const challenge = await _sb.auth.mfa.challenge({ factorId });
+      if (challenge?.error) return { ok: false, erro: challenge.error.message || 'Falha no desafio MFA.' };
+      const verify = await _sb.auth.mfa.verify({
+        factorId,
+        challengeId: challenge?.data?.id,
+        code: String(codigo || '').trim(),
+      });
+      if (verify?.error) return { ok: false, erro: verify.error.message || 'Codigo invalido.' };
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, erro: e?.message || 'Falha ao confirmar MFA.' };
+    }
+  },
+
+  async mfaDesafiarTotp(factorId, codigo) {
+    return DB.mfaConfirmarTotp(factorId, codigo);
+  },
+
+  async mfaListarFatores() {
+    if (!_sb?.auth?.mfa) return { ok: false, erro: 'MFA indisponivel.', fatores: [] };
+    try {
+      const { data, error } = await _sb.auth.mfa.listFactors();
+      if (error) return { ok: false, erro: error.message, fatores: [] };
+      return { ok: true, fatores: (data?.totp || []).filter((f) => f?.status === 'verified') };
+    } catch (e) {
+      return { ok: false, erro: e?.message || 'Falha ao listar MFA.', fatores: [] };
+    }
+  },
+
+  async mfaRemoverFator(factorId) {
+    if (!_sb?.auth?.mfa || !factorId) return { ok: false, erro: 'MFA indisponivel.' };
+    try {
+      const { error } = await _sb.auth.mfa.unenroll({ factorId });
+      if (error) return { ok: false, erro: error.message || 'Falha ao remover MFA.' };
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, erro: e?.message || 'Falha ao remover MFA.' };
+    }
+  },
+
+  async solicitarRecuperacao(email) {
+    if (!_sb?.auth?.resetPasswordForEmail) return { ok: false, erro: 'Recuperacao indisponivel.' };
+    const alvo = new URL('admin.html', `${location.origin}${location.pathname}`).href;
+    try {
+      const { error } = await _sb.auth.resetPasswordForEmail(String(email || '').trim(), { redirectTo: alvo });
+      if (error) return { ok: false, erro: error.message || 'Falha ao enviar recuperacao.' };
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, erro: e?.message || 'Falha ao enviar recuperacao.' };
+    }
+  },
+
+  async definirNovaSenha(senha) {
+    if (!_sb?.auth?.updateUser) return { ok: false, erro: 'Recuperacao indisponivel.' };
+    try {
+      const { error } = await _sb.auth.updateUser({ password: String(senha || '') });
+      if (error) return { ok: false, erro: error.message || 'Falha ao alterar a senha.' };
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, erro: e?.message || 'Falha ao alterar a senha.' };
+    }
+  },
+
+  /** Minutos de inatividade configurados (fallback 360). */
+  async sessaoInatividadeMinutos() {
+    if (!_sb) return 360;
+    try {
+      const { data, error } = await _sb.from('app_seguranca')
+        .select('inatividade_minutos')
+        .limit(1)
+        .maybeSingle();
+      if (error) throw error;
+      const valor = Number(data?.inatividade_minutos);
+      return [30, 60, 360].includes(valor) ? valor : 360;
+    } catch {
+      return 360;
+    }
+  },
+
+  async salvarSessaoInatividade(minutos) {
+    const valor = Number(minutos);
+    if (![30, 60, 360].includes(valor)) return { ok: false, erro: 'Valor invalido.' };
+    if (!_sb) return { ok: false, erro: 'Banco indisponivel.' };
+    try {
+      const { error } = await _sb.from('app_seguranca')
+        .update({ inatividade_minutos: valor, updated_by: _usuarioAtual?.email || null })
+        .eq('id', true);
+      if (error) throw error;
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, erro: e?.message || 'Falha ao salvar a configuracao.' };
+    }
+  },
+
+  /** Chamadas da tela de usuarios via Edge Function (service_role no servidor). */
+  usuarios: {
+    async _chamar(acao, payload = {}) {
+      if (!_sb?.functions?.invoke) return { ok: false, erro: 'Funcao de usuarios indisponivel.' };
+      try {
+        const { data, error } = await _sb.functions.invoke('admin-users', {
+          body: { acao, ...payload },
+        });
+        if (error) return { ok: false, erro: error.message || 'Falha na funcao de usuarios.' };
+        if (data && data.ok === false) return { ok: false, erro: data.erro || 'Falha na funcao de usuarios.' };
+        return { ok: true, dados: data };
+      } catch (e) {
+        return { ok: false, erro: e?.message || 'Falha na funcao de usuarios.' };
+      }
+    },
+    listar() { return DB.usuarios._chamar('listar'); },
+    criar(email, papel) { return DB.usuarios._chamar('criar', { email, papel }); },
+    alterarPapel(userId, papel) { return DB.usuarios._chamar('alterar-papel', { userId, papel }); },
+    removerAcesso(userId) { return DB.usuarios._chamar('remover-acesso', { userId }); },
+    gerarLink(email) { return DB.usuarios._chamar('gerar-link', { email }); },
+    revogarSessoes(userId) { return DB.usuarios._chamar('revogar-sessoes', { userId }); },
+  },
 
   async isAdminLoggedIn() {
     if (!_sb) {
@@ -1936,15 +2212,22 @@ const DB = {
       return null;
     }
 
-    DB.papel = (data === 'admin' || data === 'servidor') ? data : null;
+    DB.papel = (data === 'admin' || data === 'servidor' || data === 'consulta') ? data : null;
+    _autenticado = !!DB.papel;
+    _podeConsultar = !!DB.papel;
+    _acessoInterno = DB.papel === 'admin' || DB.papel === 'servidor';
     DB.motivoUltimoAcesso = DB.papel ? 'ok' : 'sem_permissao';
     return DB.papel;
   },
 
-  /** true para admin e servidor. Sessão válida sem papel é encerrada. */
+  /** true para admin e servidor. Consulta nao entra no painel, mas mantem a sessao. */
   async isStaff() {
     const papel = await DB.carregarPapel();
-    if (papel) return true;
+    if (papel === 'admin' || papel === 'servidor') return true;
+    if (papel === 'consulta') {
+      DB.motivoUltimoAcesso = 'sem_permissao_admin';
+      return false;
+    }
     if (DB.motivoUltimoAcesso === 'sem_permissao') await DB.adminLogout();
     return false;
   },
@@ -2002,6 +2285,8 @@ const DB = {
   async adminLogout() {
     DB.papel = null;
     _acessoInterno = false;
+    _autenticado = false;
+    _podeConsultar = false;
     _podeVerRascunhos = false;
     _geracaoAuth += 1;
     if (!_sb) {
@@ -2032,6 +2317,11 @@ const DB = {
   /** Logout do index publico (alias do logout da sessao compartilhada). */
   async sair() {
     return DB.adminLogout();
+  },
+
+  /** Logout chamado pelo timer de inatividade; limpa cache e sessao. */
+  async logoutPorInatividade() {
+    await DB.adminLogout();
   },
 
   /** Gera o conteúdo do dados.js atualizado para download */

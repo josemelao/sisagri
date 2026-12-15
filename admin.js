@@ -90,8 +90,36 @@ async function fazerLogin() {
 
   try {
     if (await DB.adminLogin(email, senha)) {
-      // Autenticou, mas autenticação não é permissão: só entra quem o banco
-      // confirma como admin ou servidor em app_admins.
+      const papel = await DB.carregarPapel();
+      if (!papel) {
+        document.getElementById('login-error').textContent =
+          'Sua conta não tem permissão de acesso ao painel. Fale com o administrador.';
+        await concluirBootAdmin(inicio, 'Acesso não permitido', 'Sua conta não tem permissão para o painel.');
+        mostrarLogin();
+        return;
+      }
+      if (papel === 'consulta') {
+        document.getElementById('login-error').textContent =
+          'Sua conta é de consulta. Use a página inicial do SisAgri.';
+        await concluirBootAdmin(inicio, 'Acesso restrito', 'O painel administrativo é para admin ou servidor.');
+        mostrarLogin();
+        return;
+      }
+      if (papel === 'admin') {
+        const okMfa = window.SisAuth?.abrirMfa
+          ? await window.SisAuth.abrirMfa('admin', {
+            onCancel: async () => { await DB.adminLogout().catch(() => {}); },
+          })
+          : false;
+        if (!okMfa) {
+          await DB.adminLogout().catch(() => {});
+          document.getElementById('login-error').textContent =
+            'Confirme o autenticador para entrar no painel.';
+          await concluirBootAdmin(inicio, 'Acesso não permitido', 'O autenticador não foi confirmado.');
+          mostrarLogin();
+          return;
+        }
+      }
       if (!(await DB.isStaff())) {
         document.getElementById('login-error').textContent =
           'Sua conta não tem permissão de acesso ao painel. Fale com o administrador.';
@@ -104,6 +132,7 @@ async function fazerLogin() {
       await concluirBootAdmin(inicio, 'Sessão pronta', 'Abrindo o painel administrativo...');
       mostrarAdmin();
       initAdmin();
+      window.SisAuth?.iniciarInatividade?.({ aoExpirar: () => location.reload() });
     } else {
       document.getElementById('login-error').textContent = 'E-mail ou senha incorretos. Tente novamente.';
       document.getElementById('login-email').value = email;
@@ -134,6 +163,7 @@ async function fazerLogout() {
   const inicio = Date.now();
   mostrarBootAdmin('Saindo', 'Encerrando a sessão e voltando para o login...');
   try {
+    window.SisAuth?.pararInatividade?.();
     await DB.adminLogout();
   } catch (erro) {
     console.warn('[Admin] Falha ao encerrar sessão; recarregando mesmo assim.', erro);
@@ -156,9 +186,29 @@ document.addEventListener('DOMContentLoaded', () => {
         if (evento === 'SIGNED_OUT') location.reload();
       });
     }
+    window.SisAuth?.registrarRecuperacao?.();
+
+    // Sessao admin sem MFA confirmado: pede o fator antes de abrir o painel.
+    if (DB.motivoUltimoAcesso === 'mfa_pendente') {
+      mostrarLogin();
+      const ok = window.SisAuth?.abrirMfa
+        ? await window.SisAuth.abrirMfa('admin', {
+          onCancel: async () => { await DB.adminLogout().catch(() => {}); location.reload(); },
+        })
+        : false;
+      if (ok) {
+        await dbInit();
+        mostrarAdmin();
+        initAdmin();
+        window.SisAuth?.iniciarInatividade?.({ aoExpirar: () => location.reload() });
+      }
+      return;
+    }
+
     if (await DB.isStaff()) {
       mostrarAdmin();
       initAdmin();
+      window.SisAuth?.iniciarInatividade?.({ aoExpirar: () => location.reload() });
       return;
     }
     mostrarLogin();
@@ -168,8 +218,17 @@ document.addEventListener('DOMContentLoaded', () => {
       if (erro) {
         erro.textContent = 'Sua conta não tem permissão de acesso ao painel. Fale com o administrador.';
       }
+    } else if (DB.motivoUltimoAcesso === 'sem_permissao_admin') {
+      const erro = document.getElementById('login-error');
+      if (erro) {
+        erro.textContent = 'Sua conta é de consulta. Use a página inicial do SisAgri.';
+      }
     }
   });
+});
+
+document.getElementById('login-forgot')?.addEventListener('click', () => {
+  window.SisAuth?.abrirRecuperacao?.();
 });
 
 /* ============================================================
@@ -509,7 +568,8 @@ const MODULES = {
   infoMunicipio: { render: () => renderInfoSimples('infoMunicipio', 'Município e Prefeitura', 'Informações do Município'), searchId: 'infosimples-search-infoMunicipio' },
   infoOrgaos: { render: () => renderInfoOrgaos(), searchId: 'orgaos-search' },
   auditoria: { render: () => renderAuditoria(), searchId: 'auditoria-search' },
-  configuracoes: { render: () => carregarConfigDashboard() },
+  usuarios: { render: () => renderUsuarios() },
+  configuracoes: { render: () => { carregarConfigDashboard(); carregarConfigSeguranca(); } },
 };
 
 function renderSection(key) {
@@ -532,6 +592,8 @@ function aplicarPermissoesUI() {
     .forEach(btn => btn.remove());
   const navConfig = document.querySelector('.admin-nav-item[data-section="configuracoes"]');
   if (navConfig) navConfig.style.display = 'none';
+  const navUsuarios = document.querySelector('.admin-nav-item[data-section="usuarios"]');
+  if (navUsuarios) navUsuarios.style.display = 'none';
 }
 
 function carregarConfigDashboard() {
@@ -554,6 +616,141 @@ function salvarConfigDashboard() {
     defaultSortMode: sortSelect && sortSelect.value === 'id' ? 'id' : 'nome',
   });
   toast('Configuracoes salvas.');
+}
+
+async function carregarConfigSeguranca() {
+  const select = document.getElementById('config-sessao-inatividade');
+  if (select && DB.sessaoInatividadeMinutos) {
+    const minutos = await DB.sessaoInatividadeMinutos();
+    select.value = String(minutos);
+  }
+  const status = document.getElementById('config-mfa-status');
+  if (status && DB.mfaSituacao) {
+    const mfa = await DB.mfaSituacao();
+    if (!mfa.ok) status.textContent = 'Nao foi possivel consultar o autenticador.';
+    else if (!mfa.temFator) status.textContent = 'Nenhum autenticador cadastrado. O cadastro e exigido no proximo login do admin.';
+    else status.textContent = `Autenticador ativo (${mfa.fatores.length} fator(es) TOTP). O login exige o codigo.`;
+  }
+}
+
+async function salvarConfigSeguranca() {
+  const select = document.getElementById('config-sessao-inatividade');
+  if (!select || !DB.salvarSessaoInatividade) return;
+  const resposta = await DB.salvarSessaoInatividade(select.value);
+  if (!resposta.ok) { toast(resposta.erro || 'Falha ao salvar seguranca.', 'error'); return; }
+  toast('Configuracao de seguranca salva.');
+}
+
+function renderUsuarios() {
+  const secao = document.getElementById('section-usuarios');
+  if (!secao) return;
+  secao.innerHTML = `
+    <div class="admin-section-header">
+      <h1 class="admin-section-title">Usuarios e permissoes</h1>
+      <div class="admin-section-header-spacer"></div>
+      <button class="btn btn-primary" data-acao="criar-usuario"><i class="ph-bold ph-plus"></i> Novo usuario</button>
+    </div>
+    <p style="font-size:.82rem;color:var(--text-secondary);margin:0 0 12px">
+      Acoes administrativas passam pela Edge Function admin-users. O papel
+      consulta so le o conteudo publicado; admin e servidor editam.
+    </p>
+    <div id="usuarios-lista"><p style="font-size:.85rem;color:var(--text-secondary)">Carregando usuarios...</p></div>`;
+  carregarUsuarios();
+}
+
+async function carregarUsuarios() {
+  const box = document.getElementById('usuarios-lista');
+  if (!box) return;
+  if (!DB.usuarios?.listar) {
+    box.innerHTML = '<p class="modulo-vazio">Funcao de usuarios indisponivel.</p>';
+    return;
+  }
+  const resposta = await DB.usuarios.listar();
+  if (!resposta.ok) {
+    box.innerHTML = `<p class="modulo-vazio">Nao foi possivel carregar: ${escHtml(resposta.erro || 'falha desconhecida')}</p>`;
+    return;
+  }
+  const usuarios = resposta.dados?.usuarios || resposta.dados || [];
+  if (!Array.isArray(usuarios) || !usuarios.length) {
+    box.innerHTML = '<p class="modulo-vazio">Nenhum usuario encontrado.</p>';
+    return;
+  }
+  box.innerHTML = `<div class="admin-table-wrap"><table>
+    <caption class="sr-only">Usuarios e permissoes</caption>
+    <thead><tr><th scope="col">E-mail</th><th scope="col">Papel</th><th scope="col">Criado em</th><th scope="col">Acoes</th></tr></thead>
+    <tbody>${usuarios.map((u) => {
+      const email = u.email || '';
+      const papel = u.papel || u.role || '';
+      return `<tr>
+        <td><strong>${escHtml(email)}</strong></td>
+        <td><select data-usuario-papel="${escHtml(u.user_id || u.id || '')}" aria-label="Papel de ${escHtml(email)}">
+          ${['admin','servidor','consulta'].map(p => `<option value="${p}" ${papel===p?'selected':''}>${p}</option>`).join('')}
+          <option value="" ${!papel?'selected':''}>sem acesso</option>
+        </select></td>
+        <td>${escHtml(u.created_at ? new Date(u.created_at).toLocaleDateString('pt-BR') : '-')}</td>
+        <td><div class="td-actions">
+          <button class="btn btn-primary btn-sm" data-acao="salvar-papel-usuario" data-user-id="${escHtml(u.user_id || u.id || '')}">Salvar</button>
+          <button class="btn btn-ghost btn-sm" data-acao="gerar-link-usuario" data-email="${escHtml(email)}">Link</button>
+          <button class="btn btn-danger btn-sm" data-acao="remover-acesso-usuario" data-user-id="${escHtml(u.user_id || u.id || '')}" data-email="${escHtml(email)}">Remover acesso</button>
+        </div></td>
+      </tr>`;
+    }).join('')}</tbody></table></div>`;
+}
+
+function abrirModalCriarUsuario() {
+  abrirModal(`
+    <h2 class="modal-title">Novo usuario</h2>
+    <div class="form-group"><label>E-mail</label><input id="novo-usuario-email" type="email" autocomplete="off" /></div>
+    <div class="form-group"><label>Papel</label><select id="novo-usuario-papel">
+      <option value="consulta">consulta</option>
+      <option value="servidor">servidor</option>
+      <option value="admin">admin</option>
+    </select></div>
+    <div class="form-group"><label>Link de primeiro acesso</label><input id="novo-usuario-link" readonly placeholder="O link aparecera aqui" /></div>
+    <div class="modal-footer"><div class="footer-actions">
+      <button class="btn btn-ghost" data-acao="fechar-modal">Fechar</button>
+      <button class="btn btn-primary" data-acao="criar-usuario-confirmar"><i class="ph-bold ph-user-plus"></i> Criar</button>
+    </div></div>
+  `);
+}
+
+async function criarUsuarioConfirmar() {
+  const email = document.getElementById('novo-usuario-email')?.value.trim();
+  const papel = document.getElementById('novo-usuario-papel')?.value;
+  if (!email) { toast('Informe o e-mail.', 'error'); return; }
+  const resposta = await DB.usuarios.criar(email, papel);
+  if (!resposta.ok) { toast(resposta.erro || 'Falha ao criar usuario.', 'error'); return; }
+  const link = resposta.dados?.link || resposta.dados?.action_link || '';
+  const campo = document.getElementById('novo-usuario-link');
+  if (campo) campo.value = link;
+  toast(link ? 'Usuario criado. Copie o link de primeiro acesso.' : 'Usuario criado.');
+  carregarUsuarios();
+}
+
+async function salvarPapelUsuario(userId) {
+  const select = document.querySelector(`[data-usuario-papel="${CSS.escape(String(userId))}"]`);
+  const papel = select ? select.value : '';
+  const resposta = await DB.usuarios.alterarPapel(userId, papel || null);
+  if (!resposta.ok) { toast(resposta.erro || 'Falha ao salvar papel.', 'error'); return; }
+  toast('Papel atualizado.');
+  carregarUsuarios();
+}
+
+async function gerarLinkUsuario(email) {
+  const resposta = await DB.usuarios.gerarLink(email);
+  if (!resposta.ok) { toast(resposta.erro || 'Falha ao gerar link.', 'error'); return; }
+  const link = resposta.dados?.link || resposta.dados?.action_link || '';
+  if (!link) { toast('Link nao retornado.', 'error'); return; }
+  try { await navigator.clipboard.writeText(link); toast('Link copiado.'); }
+  catch { abrirModal(`<h2 class="modal-title">Link de recuperacao</h2><p style="word-break:break-all">${escHtml(link)}</p><div class="modal-footer"><div class="footer-actions"><button class="btn btn-ghost" data-acao="fechar-modal">Fechar</button></div></div>`); }
+}
+
+async function removerAcessoUsuario(userId, email) {
+  if (!confirm(`Remover o acesso de ${email || 'este usuario'}? A sessao perde a permissao imediatamente.`)) return;
+  const resposta = await DB.usuarios.removerAcesso(userId);
+  if (!resposta.ok) { toast(resposta.erro || 'Falha ao remover acesso.', 'error'); return; }
+  toast('Acesso removido.');
+  carregarUsuarios();
 }
 
 /* ============================================================
@@ -4995,6 +5192,14 @@ const ACOES_ADMIN_CLIQUE = {
   'limpar-auditoria': () => limparFiltrosAuditoria(),
 
   'confirmar-delecao': (el) => confirmarDelecao(el.dataset.colecao, Number(el.dataset.id), el.dataset.nome),
+
+  // Usuarios e seguranca (fase 1b)
+  'criar-usuario': () => abrirModalCriarUsuario(),
+  'criar-usuario-confirmar': () => criarUsuarioConfirmar(),
+  'salvar-papel-usuario': (el) => salvarPapelUsuario(el.dataset.userId),
+  'gerar-link-usuario': (el) => gerarLinkUsuario(el.dataset.email),
+  'remover-acesso-usuario': (el) => removerAcessoUsuario(el.dataset.userId, el.dataset.email),
+  'salvar-config-seguranca': () => salvarConfigSeguranca(),
 
   // Modais e formularios (grupo 3)
   'fechar-modal': () => fecharModal(),

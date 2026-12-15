@@ -27,6 +27,7 @@ const ESPERADOS = [
   'infoMunicipio',
   'infoOrgaos',
   'auditoria',
+  'usuarios',
   'configuracoes',
 ];
 

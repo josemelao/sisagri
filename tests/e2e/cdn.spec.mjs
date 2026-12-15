@@ -12,6 +12,7 @@
 /* global navigateTo */
 
 import { test, expect } from '@playwright/test';
+import { entrarIndex } from './helpers/auth.mjs';
 
 const HOSTS_BLOQUEADOS = [
   'unpkg.com',
@@ -34,9 +35,6 @@ const MODULOS = [
   'relatorios',
 ];
 
-async function esperarBoot(page) {
-  await expect(page.locator('#boot-screen')).toHaveClass(/is-hidden/, { timeout: 30_000 });
-}
 
 async function coletarViolacoes(page) {
   await page.addInitScript(() => {
@@ -64,8 +62,7 @@ test.describe('CDN confiavel (T13.5)', () => {
     });
 
     await coletarViolacoes(page);
-    await page.goto('/index.html');
-    await esperarBoot(page);
+    await entrarIndex(page, test);
 
     expect(await page.evaluate(() => typeof window.supabase?.createClient)).toBe('function');
     const fontes = await page.evaluate(async () => {

@@ -3,7 +3,9 @@
       --border: #dde0d5; --text-primary: #1a1f14; --text-secondary: #5a6354;
       --text-muted: #8a9482; --accent: #2d6a4f; --accent-light: #e8f0eb;
       --accent-hover: #235c42; --radius-sm: 8px; --radius-md: 14px;
+      --radius-lg: 20px;
       --shadow-md: 0 4px 20px rgba(0,0,0,0.09);
+      --shadow-lg: 0 24px 70px rgba(0,0,0,0.28);
       --font-serif: 'DM Serif Display', Georgia, serif;
       --font-sans: 'DM Sans', system-ui, sans-serif;
       --danger: #c0392b; --danger-light: #fdf0ee;
@@ -1040,3 +1042,67 @@
     .preview-state[hidden] {
       display: none;
     }
+
+/* ---------- Gate de login obrigatorio + MFA compartilhado ---------- */
+body.auth-gate-open .admin-body,
+body.auth-gate-open .admin-header { display: none !important; }
+.login-forgot {
+  display: block;
+  margin: 10px auto 0;
+  padding: 4px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: .8rem;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.login-forgot:hover { color: var(--accent-hover); }
+body.sis-auth-open { overflow: hidden; }
+.sis-auth-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(20, 35, 28, 0.62);
+}
+.sis-auth-overlay[hidden] { display: none; }
+.sis-auth-box {
+  width: min(440px, 100%);
+  max-height: calc(100dvh - 40px);
+  overflow: auto;
+  padding: 26px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+.sis-auth-box h2 { margin: 0 0 6px; font-family: var(--font-serif); font-size: 1.35rem; color: var(--text-primary); }
+.sis-auth-box p { margin: 0 0 16px; color: var(--text-secondary); font-size: .9rem; line-height: 1.45; }
+.sis-auth-box label { display: block; margin: 12px 0 6px; font-size: .8rem; font-weight: 600; color: var(--text-primary); }
+.sis-auth-box input {
+  width: 100%;
+  padding: 11px 12px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  color: var(--text-primary);
+  background: var(--surface);
+}
+.sis-auth-box input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-light); }
+.sis-auth-box #sis-auth-qr { display: block; width: 190px; height: 190px; margin: 12px auto; }
+.sis-auth-box #sis-auth-qr[hidden] { display: none; }
+.sis-auth-box #sis-auth-secret { display: block; margin: 10px 0; padding: 8px; border-radius: var(--radius-sm); background: var(--surface-2); font-size: .76rem; word-break: break-all; }
+.sis-auth-box #sis-auth-secret[hidden] { display: none; }
+.sis-auth-box .sis-auth-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; }
+.sis-auth-box button[type="submit"] { padding: 10px 16px; border: 0; border-radius: var(--radius-sm); background: var(--accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.sis-auth-box button[type="submit"]:hover { background: var(--accent-hover); }
+.sis-auth-box button[type="submit"]:disabled { opacity: .6; cursor: wait; }
+.sis-auth-box .sis-auth-secondary { padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: transparent; color: var(--text-secondary); font: inherit; cursor: pointer; }
+.sis-auth-box #sis-auth-erro { margin: 10px 0 0; color: var(--danger); font-size: .82rem; }
+.sis-auth-box #sis-auth-erro[hidden] { display: none; }
+.sis-auth-box { border-radius: var(--radius-lg, 14px); }
+.sis-auth-box #sis-auth-erro { color: var(--danger, #b42318); }

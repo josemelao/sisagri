@@ -13,6 +13,7 @@
 /* global closeDetail, getArquivoPreviewHTML, navigateTo */
 
 import { test, expect } from '@playwright/test';
+import { entrarIndex } from './helpers/auth.mjs';
 
 const MODULOS = [
   'dashboard',
@@ -28,9 +29,6 @@ const MODULOS = [
   'relatorios',
 ];
 
-async function esperarBoot(page) {
-  await expect(page.locator('#boot-screen')).toHaveClass(/is-hidden/, { timeout: 30_000 });
-}
 
 /** Registra o coletor antes de qualquer script da pagina rodar. */
 async function coletarViolacoes(page) {
@@ -49,8 +47,7 @@ async function violacoes(page) {
 test.describe('CSP', () => {
   test('1. app publico: boot, todos os modulos e modais sem violacao', async ({ page }) => {
     await coletarViolacoes(page);
-    await page.goto('/index.html');
-    await esperarBoot(page);
+    await entrarIndex(page, test);
 
     for (const modulo of MODULOS) {
       await page.evaluate((alvo) => navigateTo(alvo), modulo);
@@ -88,8 +85,7 @@ test.describe('CSP', () => {
 
   test('3. fallback de imagem do preview funciona sem handler inline', async ({ page }) => {
     await coletarViolacoes(page);
-    await page.goto('/index.html');
-    await esperarBoot(page);
+    await entrarIndex(page, test);
 
     const texto = await page.evaluate(async () => {
       const alvo = document.createElement('div');

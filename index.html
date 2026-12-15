@@ -126,7 +126,7 @@
           </a>
         </li>
         <li>
-          <a href="admin.html" class="nav-item">
+          <a href="admin.html" class="nav-item" id="nav-admin">
             <i class="ph-bold ph-gear-six"></i>
             <span>Painel Admin</span>
           </a>
@@ -805,17 +805,16 @@
 
   </main>
 
-  <!-- Login do index (mesma sessao do admin) -->
-  <div class="auth-overlay" id="login-overlay" hidden>
+  <!-- Gate de login obrigatorio (mesma sessao do admin) -->
+  <div class="auth-overlay auth-gate" id="login-overlay" hidden>
     <div class="auth-modal" role="dialog" aria-modal="true" aria-labelledby="login-title">
       <button type="button" class="auth-modal-close" id="login-close" aria-label="Fechar login">
         <i class="ph-bold ph-x"></i>
       </button>
-      <h2 id="login-title">Acesso interno</h2>
+      <h2 id="login-title">Acesso restrito</h2>
       <p class="auth-modal-desc">
-        Entre com a conta de servidor para ver os dados completos. A matrícula
-        continua pública; CPF, chassi, RENAVAM, telefone e e-mail ficam
-        restritos a quem tem login.
+        Entre com sua conta institucional para acessar o SisAgri. O conteúdo é
+        liberado conforme o papel da conta (consulta, servidor ou admin).
       </p>
       <form id="login-form">
         <label for="login-email">E-mail</label>
@@ -825,6 +824,7 @@
         <p class="auth-erro" id="login-erro" role="alert" hidden></p>
         <button type="submit" id="login-submit">Entrar</button>
       </form>
+      <button type="button" class="auth-link" id="login-forgot">Esqueci minha senha</button>
     </div>
   </div>
 
@@ -832,6 +832,7 @@
   <script src="js/core/utils.js"></script>
   <script src="vendor/supabase-js/supabase-js-2.118.0.js"></script>
   <script src="db.js"></script>
+  <script src="js/core/auth-ui.js"></script>
   <script src="script.js"></script>
 </body>
 </html>

@@ -81,6 +81,7 @@ Quando parar e alinhar antes:
 - `dados.js`
 - `db.js`
 - `js/core/utils.js` (`escapeHtml`, `escapeAttr` e utilitários)
+- `js/core/auth-ui.js` (login/MFA, recuperação de senha e inatividade)
 - `js/admin/list-controller.js` (listas do admin)
 
 ### Apoio
@@ -140,9 +141,13 @@ Regras:
   o `AGENTS.md` do privado complementa as regras da operacao.
 
 ### Modelo mental do sistema
-**Fluxo público:** `index.html` → `dados.js` / Supabase / `db.js` → `script.js`
+**Fluxo público:** `index.html` → gate de login (`DB.entrar` + MFA de admin) →
+`dbInit({ escopo: 'publico' })` → Supabase/`dados.js`/`db.js` → `script.js`.
+O papel `consulta` le publicado sem PII; admin/servidor veem os itens internos
+conforme a tela.
 
-**Fluxo admin:** `admin.html` → `dbInit()` → `DB.isAdminLoggedIn()` / `DB.adminLogin()` → `admin.js`
+**Fluxo admin:** `admin.html` → `dbInit()` → `DB.adminLogin()` +
+`DB.carregarPapel()`/MFA → `DB.isStaff()` → `admin.js`.
 
 **Fonte de verdade em runtime:** não assumir que `dados.js` é a fonte final. A ordem provável é:
 1. persistência local / estado salvo via `db.js`

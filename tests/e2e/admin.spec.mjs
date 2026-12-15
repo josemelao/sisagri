@@ -15,22 +15,11 @@
 
 /* global DB -- global real do db.js no contexto da pagina */
 import { test, expect } from '@playwright/test';
-
-const EMAIL = process.env.SISAGRI_ADMIN_EMAIL;
-const SENHA = process.env.SISAGRI_ADMIN_PASSWORD;
-const TEM_CREDENCIAIS = Boolean(EMAIL && SENHA);
+import { entrarAdmin, TEM_CREDENCIAIS } from './helpers/auth.mjs';
 
 /** Faz login e espera o painel aparecer. */
-async function entrar(page) {
-  await page.goto('/admin.html');
-  await expect(page.locator('#login-screen')).toBeVisible({ timeout: 30_000 });
-
-  await page.locator('#login-email').fill(EMAIL);
-  await page.locator('#login-senha').fill(SENHA);
-  await page.locator('button:has-text("Entrar")').click();
-
-  await expect(page.locator('#admin-app')).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator('#login-screen')).toBeHidden();
+async function entrar(page, test) {
+  await entrarAdmin(page, test);
 }
 
 test.describe('painel admin', () => {
@@ -43,7 +32,7 @@ test.describe('painel admin', () => {
     const erros = [];
     page.on('pageerror', (erro) => erros.push(erro.message));
 
-    await entrar(page);
+    await entrar(page, test);
 
     await expect(page.locator('#section-overview')).toHaveClass(/active/);
     expect(erros, `erros de JS no login: ${erros.join(' | ')}`).toEqual([]);
@@ -53,7 +42,7 @@ test.describe('painel admin', () => {
     const erros = [];
     page.on('pageerror', (erro) => erros.push(erro.message));
 
-    await entrar(page);
+    await entrar(page, test);
 
     await page.locator('.admin-nav-item[data-section="funcionarios"]').click();
     await expect(page.locator('#section-funcionarios')).toHaveClass(/active/);
@@ -77,6 +66,7 @@ test.describe('painel admin — transicao de login', () => {
 
     await page.evaluate(() => {
       DB.adminLogin = async () => true;
+      DB.carregarPapel = async () => 'servidor';
       DB.isStaff = async () => true;
       window.dbInit = async () => {};
       window.initAdmin = () => {};

@@ -63,7 +63,7 @@ module.exports = [
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'script',
-      globals: { ...base, DB: 'readonly', dbInit: 'readonly', DB_CONFIG: 'readonly', _habilitarPrevia: 'readonly' },
+      globals: { ...base, DB: 'readonly', dbInit: 'readonly', DB_CONFIG: 'readonly', _habilitarPrevia: 'readonly', SisAuth: 'readonly' },
     },
     rules: regrasApp,
   },
@@ -74,7 +74,7 @@ module.exports = [
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'script',
-      globals: base,
+      globals: { ...base, DB: 'readonly' },
     },
     rules: regrasApp,
   },

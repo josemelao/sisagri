@@ -438,7 +438,12 @@ test('dbInit: no fallback local ainda assina as URLs do Storage', async () => {
   const { cliente, chamadas } = clienteStorageFake();
   // Simula o Supabase fora do ar: _initSupabase lanca e o app cai em _initLocal.
   const clienteComFalha = {
-    auth: { getSession: async () => ({ data: { session: null }, error: null }) },
+    auth: { getSession: async () => ({ data: { session: { user: { id: 'uid-local', email: 'local@teste' } } }, error: null }) },
+    rpc: async (nome) => ({ data: nome === 'meu_papel' ? 'servidor' : true, error: null }),
+    mfa: {
+      getAuthenticatorAssuranceLevel: async () => ({ data: { currentLevel: 'aal1', nextLevel: 'aal1' }, error: null }),
+      listFactors: async () => ({ data: { totp: [] }, error: null }),
+    },
     from: () => { throw new Error('offline'); },
     storage: cliente.storage,
   };

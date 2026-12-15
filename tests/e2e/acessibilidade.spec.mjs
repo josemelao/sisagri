@@ -7,10 +7,8 @@
 
 /* global sincronizacoesEmAndamento -- global real do script.js no contexto da pagina */
 import { test, expect } from '@playwright/test';
+import { entrarIndex } from './helpers/auth.mjs';
 
-async function esperarBoot(page) {
-  await expect(page.locator('#boot-screen')).toHaveClass(/is-hidden/, { timeout: 30_000 });
-}
 
 /** Espera o sync da coleção terminar para o teste não disputar com o re-render. */
 async function esperarSync(page) {
@@ -19,8 +17,7 @@ async function esperarSync(page) {
 
 test.describe('acessibilidade publica', () => {
   test('1. card do dashboard abre por teclado e marca aria-current', async ({ page }) => {
-    await page.goto('/index.html');
-    await esperarBoot(page);
+    await entrarIndex(page, test);
 
     const card = page.locator('.card-nav[data-nav="funcionarios"]');
     await expect(card).toHaveAttribute('role', 'link');
@@ -35,8 +32,7 @@ test.describe('acessibilidade publica', () => {
   });
 
   test('2. card de lista abre detalhe por teclado, foca painel e devolve o foco', async ({ page }) => {
-    await page.goto('/index.html');
-    await esperarBoot(page);
+    await entrarIndex(page, test);
 
     await page.locator('.nav-item[data-page="processos"]').click();
     await esperarSync(page);
@@ -61,8 +57,7 @@ test.describe('acessibilidade publica', () => {
   });
 
   test('3. overlays fechados ficam fora da tela e da tabulacao', async ({ page }) => {
-    await page.goto('/index.html');
-    await esperarBoot(page);
+    await entrarIndex(page, test);
 
     const overlay = page.locator('#processo-detail-overlay');
     await expect(overlay).toHaveAttribute('hidden', '');
@@ -72,8 +67,7 @@ test.describe('acessibilidade publica', () => {
 
   test('4. menu mobile anuncia aberto/fechado', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/index.html');
-    await esperarBoot(page);
+    await entrarIndex(page, test);
 
     const hamburger = page.locator('#hamburger');
     await expect(hamburger).toHaveAttribute('aria-expanded', 'false');
@@ -87,16 +81,14 @@ test.describe('acessibilidade publica', () => {
   });
 
   test('5. dashboard usa h1 e h2 nos modulos', async ({ page }) => {
-    await page.goto('/index.html');
-    await esperarBoot(page);
+    await entrarIndex(page, test);
 
     await expect(page.locator('#page-dashboard .card-nav h2').first()).toBeVisible();
     await expect(page.locator('#page-dashboard .card-nav h3')).toHaveCount(0);
   });
 
   test('6. resultado da busca global abre por teclado', async ({ page }) => {
-    await page.goto('/index.html');
-    await esperarBoot(page);
+    await entrarIndex(page, test);
 
     await page.locator('#global-search').fill('se');
     await expect(page.locator('#search-results')).toHaveClass(/visible/, { timeout: 15_000 });

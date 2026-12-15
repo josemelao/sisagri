@@ -8,6 +8,7 @@
 /* global arquivos, renderTagFilter, sincronizacoesEmAndamento -- globais reais do script.js (page context) */
 
 import { test, expect } from '@playwright/test';
+import { entrarIndex } from './helpers/auth.mjs';
 
 async function esperarBoot(page) {
   await expect(page.locator('#boot-screen')).toHaveClass(/is-hidden/, { timeout: 30_000 });
@@ -74,8 +75,7 @@ test.describe('saida segura', () => {
     const erros = [];
     page.on('pageerror', (erro) => erros.push(erro.message));
 
-    await page.goto('/index.html');
-    await esperarBoot(page);
+    await entrarIndex(page, test);
 
     await page.locator('.nav-item[data-page="arquivos"]').click();
     await expect(page.locator('#page-arquivos')).toHaveClass(/active/);

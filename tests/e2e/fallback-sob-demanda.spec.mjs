@@ -34,7 +34,7 @@ test.describe('dados.js sob demanda', () => {
     expect(pedidos.filter((caminho) => caminho === '/dados.js')).toEqual([]);
   });
 
-  test('2. sem Supabase, o app abre com o fallback carregado sob demanda', async ({ page }) => {
+  test('2. sem Supabase e sem login, o app mostra o gate e nao baixa o fallback', async ({ page }) => {
     const pedidos = registrarPedidos(page);
 
     await page.route('**/*.supabase.co/**', (rota) => rota.abort());
@@ -42,13 +42,8 @@ test.describe('dados.js sob demanda', () => {
     await page.goto('/index.html');
     await esperarBoot(page);
 
-    expect(pedidos).toContain('/dados.js');
-
-    const total = await page.evaluate(() => window.DB.get('funcionarios').length);
-    expect(total).toBeGreaterThan(0);
-
-    await page.locator('.nav-item[data-page="funcionarios"]').click();
-    await expect(page.locator('#func-list .list-card').first()).toBeVisible();
-    await expect(page.locator('#func-list .list-card').first()).not.toBeEmpty();
+    await expect(page.locator('#login-overlay')).toBeVisible();
+    expect(pedidos.filter((caminho) => caminho === '/dados.js')).toEqual([]);
+    expect(await page.evaluate(() => window.DB.get('funcionarios').length)).toBe(0);
   });
 });

@@ -1,7 +1,7 @@
 /**
  * Subset de ícones Phosphor — GERADO por scripts/gerar-icones.mjs.
  * Não edite à mão: adicione o ícone no código e rode o gerador.
- * 121 ícones, peso bold.
+ * 123 ícones, peso bold.
  */
 @font-face {
   font-family: "Phosphor-Bold";
@@ -377,6 +377,12 @@
 }
 .ph-bold.ph-user-circle:before {
   content: "\e4c4";
+}
+.ph-bold.ph-user-gear:before {
+  content: "\e4cc";
+}
+.ph-bold.ph-user-plus:before {
+  content: "\e4d0";
 }
 .ph-bold.ph-users:before {
   content: "\e4d6";
