@@ -14,7 +14,9 @@
 -- ============================================================================
 
 insert into public.app_admins (user_id, role, observacao)
-values ('11111111-1111-4111-8111-111111111111', 'servidor', 'conta de teste T6.5')
+values
+  ('11111111-1111-4111-8111-111111111111', 'servidor', 'conta de teste T6.5'),
+  ('33333333-3333-4333-8333-333333333333', 'consulta', 'conta de teste da fase 1a')
 on conflict (user_id) do update set role = excluded.role;
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)

@@ -1,5 +1,7 @@
 -- ============================================================================
 -- 02_admin_gate.sql — verificação do Bloco 3 (gate is_admin)
+-- HISTÓRICO: válido até a 0016. A partir da 0017/0018 a matriz de papéis muda;
+-- use 09_login_consulta.sql como regressão vigente.
 --
 -- Rode isto DENTRO da transação, depois de 0002_admin_gate.sql, antes do commit.
 -- Também serve como teste de regressão depois do deploy.

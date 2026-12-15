@@ -1,5 +1,7 @@
 -- ============================================================================
 -- 05_rbac.sql — verificação do Bloco 6 (papel servidor)
+-- HISTÓRICO: válido até a 0016. A partir da 0017/0018 o papel consulta e as
+-- views públicas mudam a leitura; use 09_login_consulta.sql.
 --
 -- Rode depois de 0005_rbac_papel.sql + 0006_rls_papeis.sql.
 -- Cada consulta traz o resultado esperado no comentário.

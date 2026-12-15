@@ -1,5 +1,7 @@
 -- ============================================================================
 -- 01_anon_policy.sql — verificação da política pública de leitura
+-- HISTÓRICO: válido até a 0016. A partir da 0018 o anon é fechado; use
+-- 09_login_consulta.sql como regressão vigente.
 -- Bloco 1 do v2_plano_refatoração.md
 --
 -- Como rodar: execute cada consulta separadamente via MCP (execute_sql) ou psql.

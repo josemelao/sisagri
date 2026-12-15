@@ -1,5 +1,7 @@
 -- ============================================================================
 -- 06_matriz_rbac.sql — T6.5: 3 personas x 14 colecoes x 4 acoes
+-- HISTÓRICO: válido até a 0016. A matriz atual (anon fechado, consulta, MFA) está
+-- em 09_login_consulta.sql.
 -- ----------------------------------------------------------------------------
 -- Requer:
 --   * migrations 0001 a 0007 aplicadas;

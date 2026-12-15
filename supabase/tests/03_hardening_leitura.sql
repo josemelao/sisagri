@@ -1,5 +1,7 @@
 -- ============================================================================
 -- 03_hardening_leitura.sql — verificação do Bloco 3 (parte 2)
+-- HISTÓRICO: válido até a 0016. A partir da 0018 o anon é fechado e o consulta
+-- passa a ler por views públicas; use 09_login_consulta.sql.
 -- ----------------------------------------------------------------------------
 -- Confere o estado produzido por 0002_admin_gate.sql + 0003_hardening_leitura.sql.
 -- SOMENTE LEITURA quando rodado fora de transação. As medições por papel usam
