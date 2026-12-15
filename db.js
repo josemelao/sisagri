@@ -1210,15 +1210,30 @@ async function _executarPendente(item) {
   if (item.op === 'delete') {
     requisicao = _sb.from(tabela).delete().eq('id', item.id);
   } else if (item.op === 'update') {
-    requisicao = _sb.from(tabela).update(item.payload).eq('id', item.id);
+    let reqUpdate = _sb.from(tabela).update(item.payload).eq('id', item.id);
+    if (item.updatedAtAnterior) {
+      reqUpdate = reqUpdate.eq('updated_at', item.updatedAtAnterior).select('id');
+    }
+    requisicao = reqUpdate;
   } else if (item.payload && item.payload.id != null) {
     requisicao = _sb.from(tabela).upsert(item.payload, { onConflict: 'id' });
   } else {
     requisicao = _sb.from(tabela).insert(item.payload);
   }
   try {
-    const { error } = await Promise.resolve(requisicao);
+    const { data, error } = await Promise.resolve(requisicao);
     if (error) return { ok: false, transiente: _erroTransiente(error), error };
+    if (item.op === 'update' && item.updatedAtAnterior && Array.isArray(data) && data.length === 0) {
+      return {
+        ok: false,
+        transiente: false,
+        conflito: true,
+        error: {
+          code: 'CONFLITO',
+          message: 'Registro alterado por outro usuário; recarregue.',
+        },
+      };
+    }
     return { ok: true };
   } catch (error) {
     return { ok: false, transiente: true, error };
@@ -1231,15 +1246,29 @@ async function _reprocessarPendentes() {
   if (!pendentes.length) return;
   const restantes = [];
   const colecoes = new Set();
+  let conflitoMsg = '';
   for (const item of pendentes) {
     const resultado = await _executarPendente(item);
     if (resultado.ok) {
       colecoes.add(item.colecao);
+    } else if (resultado.conflito) {
+      conflitoMsg = resultado.error?.message || 'Registro alterado por outro usuário; recarregue.';
+      colecoes.add(item.colecao);
+      console.warn(`[DB] Conflito no replay de ${item.colecao}:${item.id}:`, conflitoMsg);
     } else if (resultado.transiente) {
       restantes.push(item);
     } else {
       console.warn('[DB] Escrita pendente descartada (erro permanente):', item, resultado.error);
     }
+  }
+  if (conflitoMsg) {
+    _setDbStatus({
+      provider: 'supabase',
+      supabaseConnected: true,
+      offline: false,
+      lastError: conflitoMsg,
+      ultimoConflito: conflitoMsg,
+    });
   }
   _gravarPendentes(restantes);
   for (const colecao of colecoes) {

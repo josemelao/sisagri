@@ -12,12 +12,12 @@ import { carregarScripts } from '../helpers/load-script.mjs';
 
 const CHAVE = 'smader_pending_writes_v1:local';
 
-function carregar({ falhar = true, erro = { message: 'sem rede' } } = {}) {
-  const estado = { falhar, erro };
+function carregar({ falhar = true, erro = { message: 'sem rede' }, updateData } = {}) {
+  const estado = { falhar, erro, updateData };
   const chamadas = [];
 
   const resposta = () => ({
-    data: estado.falhar ? null : [{ id: 1 }],
+    data: estado.falhar ? null : (estado.updateData !== undefined ? estado.updateData : [{ id: 1 }]),
     error: estado.falhar ? estado.erro : null,
   });
 
@@ -146,4 +146,62 @@ test('sucesso nao cria pendencia', async () => {
 
   await DB.save('processos', 0, { titulo: 'Online', publish_status: 'draft' });
   assert.equal(DB.getPendingWrites().length, 0);
+});
+
+test('update pendente envia updated_at anterior como trava no replay', async () => {
+  const { h, estado, chamadas } = carregar({ falhar: false });
+  const DB = h.get('DB');
+  const registro = DB.insert('processos', {
+    titulo: 'Antigo',
+    updated_at: '2026-01-01T00:00:00.000Z',
+    publish_status: 'draft',
+  });
+  const id = registro.id;
+
+  estado.falhar = true;
+  await assert.rejects(() => DB.save('processos', id, { titulo: 'Editado' }));
+
+  const item = DB.getPendingWrites()[0];
+  assert.equal(item.op, 'update');
+  assert.equal(item.updatedAtAnterior, '2026-01-01T00:00:00.000Z');
+  assert.equal(DB.getStatus().pendentes, 1);
+
+  estado.falhar = false;
+  chamadas.length = 0;
+  const restante = await DB.flushPendingWrites();
+  assert.equal(restante.length, 0);
+
+  const filtroUpdated = chamadas.find(
+    (c) => c.tipo === 'eq' && c.coluna === 'updated_at' && c.valor === '2026-01-01T00:00:00.000Z'
+  );
+  assert.ok(filtroUpdated, 'replay do update deve filtrar pelo updated_at anterior');
+  assert.equal(DB.getStatus().pendentes, 0);
+});
+
+test('replay de update com 0 linhas vira conflito visivel e nao fica repetindo', async () => {
+  const { h, estado, chamadas } = carregar({ falhar: false });
+  const DB = h.get('DB');
+  const registro = DB.insert('processos', {
+    titulo: 'Antigo',
+    updated_at: '2026-01-01T00:00:00.000Z',
+    publish_status: 'draft',
+  });
+
+  estado.falhar = true;
+  await assert.rejects(() => DB.save('processos', registro.id, { titulo: 'Editado' }));
+
+  estado.falhar = false;
+  estado.updateData = [];
+  const restante = await DB.flushPendingWrites();
+
+  assert.equal(restante.length, 0, 'conflito nao deve voltar para a fila em loop');
+  assert.match(DB.getStatus().ultimoConflito, /alterado por outro usuário/i);
+  assert.ok(
+    chamadas.some((c) => c.tipo === 'eq' && c.coluna === 'updated_at'),
+    'deve usar updated_at anterior no replay'
+  );
+
+  const antes = chamadas.length;
+  await DB.flushPendingWrites();
+  assert.equal(chamadas.length, antes, 'nao deve reenviar o conflito');
 });

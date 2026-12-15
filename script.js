@@ -155,6 +155,10 @@ async function tentarReconectarBanco() {
     atualizarSeloBanco();
     return;
   }
+  if (status.ultimoConflito && !status.offline && !temPendencias) {
+    if (typeof location !== "undefined" && typeof location.reload === "function") location.reload();
+    return;
+  }
   reconectandoBanco = true;
   try {
     if (temPendencias && typeof DB.flushPendingWrites === "function") {
