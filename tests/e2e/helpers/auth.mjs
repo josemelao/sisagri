@@ -23,15 +23,32 @@ async function preencherELogar(page) {
   await page.locator('#login-submit').click();
 }
 
+async function decidirPosLogin(page, test, seletorApp) {
+  await page.waitForFunction(
+    ([app]) => {
+      const login = document.querySelector('#login-overlay');
+      const mfa = document.querySelector('#sis-auth-overlay');
+      const alvo = document.querySelector(app);
+      return Boolean(
+        (login && login.hidden)
+        || (mfa && !mfa.hidden)
+        || (alvo && getComputedStyle(alvo).display !== 'none'),
+      );
+    },
+    [seletorApp],
+    { timeout: 30_000 },
+  );
+  if (await page.locator('#sis-auth-overlay').isVisible().catch(() => false)) {
+    test.skip(true, 'conta exige MFA; configure um fator de teste antes do E2E');
+  }
+}
+
 export async function entrarIndex(page, test) {
   test.skip(!TEM_CREDENCIAIS, 'sem SISAGRI_ADMIN_EMAIL/SISAGRI_ADMIN_PASSWORD');
   await page.goto('/index.html');
   await esperarBoot(page);
   await preencherELogar(page);
-  await page.waitForTimeout(700);
-  if (await page.locator('#sis-auth-overlay').isVisible().catch(() => false)) {
-    test.skip(true, 'conta exige MFA; configure um fator de teste antes do E2E');
-  }
+  await decidirPosLogin(page, test, '#page-dashboard');
   await expect(page.locator('#login-overlay')).toBeHidden({ timeout: 30_000 });
   await expect(page.locator('body')).not.toHaveClass(/auth-gate-open/);
 }
@@ -41,10 +58,7 @@ export async function entrarAdmin(page, test) {
   await page.goto('/admin.html');
   await expect(page.locator('#login-screen')).toBeVisible({ timeout: 30_000 });
   await preencherELogar(page);
-  await page.waitForTimeout(700);
-  if (await page.locator('#sis-auth-overlay').isVisible().catch(() => false)) {
-    test.skip(true, 'conta exige MFA; configure um fator de teste antes do E2E');
-  }
+  await decidirPosLogin(page, test, '#admin-app');
   await expect(page.locator('#admin-app')).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('#login-screen')).toBeHidden();
 }
