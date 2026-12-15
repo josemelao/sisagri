@@ -17,6 +17,7 @@ function carregar() {
 
 function criarClienteEspiao({ falhar = [], dados = {} } = {}) {
   const chamadas = [];
+  const filtros = [];
   const cliente = {
     from(tabela) {
       const consulta = {
@@ -24,7 +25,8 @@ function criarClienteEspiao({ falhar = [], dados = {} } = {}) {
           chamadas.push({ tabela, colunas });
           return consulta;
         },
-        eq() {
+        eq(coluna, valor) {
+          filtros.push({ tabela, coluna, valor });
           return consulta;
         },
         order: async () => {
@@ -38,7 +40,7 @@ function criarClienteEspiao({ falhar = [], dados = {} } = {}) {
       getSession: async () => ({ data: { session: null }, error: null }),
     },
   };
-  return { cliente, chamadas };
+  return { cliente, chamadas, filtros };
 }
 
 function injetar(h, cliente, acessoInterno = false) {
@@ -129,6 +131,50 @@ test('anon busca funcionarios apenas com as colunas publicas', async () => {
 
   assert.equal(chamadas.length, 1);
   assert.equal(chamadas[0].colunas, h.get('CAMPOS_PUBLICOS').funcionarios);
+});
+
+test('consulta le escala de ferias publicada na tabela base', async () => {
+  const h = carregar();
+  const { cliente, chamadas, filtros } = criarClienteEspiao({
+    dados: { escala_ferias: [{ id: 1, nome: 'X', publish_status: 'published' }] },
+  });
+  h.window.__clienteFake = cliente;
+  h.run('_sb = window.__clienteFake; _acessoLeitura = true; _acessoInterno = false; _podeConsultar = true; _db = {};');
+
+  await h.get('_loadSupabaseCollection')('escalaFerias');
+
+  assert.equal(chamadas[0].tabela, 'escala_ferias');
+  assert.equal(chamadas[0].colunas, '*');
+  assert.deepEqual(filtros, [{ tabela: 'escala_ferias', coluna: 'publish_status', valor: 'published' }]);
+  assert.equal(h.get('_db').escalaFerias.length, 1);
+});
+
+test('consulta busca funcionarios e veiculos na tabela base com todas as colunas', async () => {
+  const h = carregar();
+  const { cliente, chamadas, filtros } = criarClienteEspiao({
+    dados: {
+      funcionarios: [{ id: 1, nome: 'X', cpf: '111', publish_status: 'published' }],
+      veiculos: [{ id: 1, nome: 'V', chassi: 'CH', publish_status: 'published' }],
+    },
+  });
+  h.window.__clienteFake = cliente;
+  h.run('_sb = window.__clienteFake; _acessoLeitura = true; _acessoInterno = false; _podeConsultar = true; _db = {};');
+
+  await h.get('_loadSupabaseCollection')('funcionarios');
+  await h.get('_loadSupabaseCollection')('veiculos');
+
+  assert.deepEqual(chamadas.map((c) => c.tabela), ['funcionarios', 'veiculos']);
+  assert.deepEqual(chamadas.map((c) => c.colunas), ['*', '*']);
+  assert.equal(filtros.length, 2);
+  assert.ok(filtros.every((f) => f.coluna === 'publish_status' && f.valor === 'published'));
+});
+
+test('DB.temAcessoLeitura reflete a flag de leitura do perfil', () => {
+  const h = carregar();
+  const DB = h.get('DB');
+  assert.equal(DB.temAcessoLeitura(), false);
+  h.run('_acessoLeitura = true;');
+  assert.equal(DB.temAcessoLeitura(), true);
 });
 
 test('staff busca funcionarios com todas as colunas', async () => {

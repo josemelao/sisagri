@@ -307,6 +307,9 @@ let _podeVerRascunhos = false;
 /** True quando ha sessao com `pode_editar()` (admin ou servidor). */
 let _acessoInterno = false;
 
+/** True quando a sessao validada (com MFA quando exigido) pode ler todo o conteudo publicado. */
+let _acessoLeitura = false;
+
 /** True quando existe qualquer sessao com papel (admin, servidor ou consulta). */
 let _autenticado = false;
 
@@ -315,12 +318,6 @@ let _podeConsultar = false;
 
 /** True quando a pagina e o index publico (nunca mostra rascunho). */
 let _modoPublico = false;
-
-/** Relacoes publicas usadas pelo papel consulta (sem PII). */
-const SUPABASE_VIEWS = {
-  funcionarios: 'funcionarios_publico',
-  veiculos: 'veiculos_publico',
-};
 
 /**
  * Situacao de MFA do usuario logado. Nao lanca: devolve ok:false em falha.
@@ -366,6 +363,7 @@ async function _resolverSessao() {
   _autenticado = false;
   _podeConsultar = false;
   _acessoInterno = false;
+  _acessoLeitura = false;
   DB.papel = null;
   if (!_sb) {
     DB.motivoUltimoAcesso = 'sem_sessao';
@@ -406,6 +404,7 @@ async function _resolverSessao() {
         return false;
       }
     }
+    _acessoLeitura = true;
     DB.motivoUltimoAcesso = 'ok';
     return true;
   } catch (e) {
@@ -831,16 +830,16 @@ async function _loadSupabaseCollection(colecao) {
   if (!_sb || !_isSupabaseCollection(colecao)) return;
   const geracao = _geracaoAuth;
 
+  const podeLerTudo = _acessoLeitura || _acessoInterno;
   // Colecao interna (escala) nao e buscada no modo publico. Zera para nao
   // herdar o snapshot do dados.js/localStorage.
-  if (!_acessoInterno && COLECOES_INTERNAS.has(colecao)) {
+  if (!podeLerTudo && COLECOES_INTERNAS.has(colecao)) {
     _db[colecao] = [];
     return;
   }
 
-  const relacaoPublica = !_acessoInterno && _podeConsultar ? SUPABASE_VIEWS[colecao] : null;
-  const tabela = relacaoPublica || SUPABASE_TABLES[colecao];
-  const columns = _colunasDaColecao(colecao, _acessoInterno);
+  const tabela = SUPABASE_TABLES[colecao];
+  const columns = _colunasDaColecao(colecao, podeLerTudo);
   let consulta = _sb.from(tabela).select(columns);
   // Bloco 7 (T7.1): segunda camada do gate de rascunho. A RLS ja bloqueia o
   // anonimo; aqui evitamos ate o download do rascunho. Fail-closed: na duvida
@@ -1227,6 +1226,7 @@ function _carregarDadosFallback() {
 function _initLocal() {
   _geracaoAuth += 1;
   _acessoInterno = false;
+  _acessoLeitura = false;
   _podeVerRascunhos = false;
   _usuarioAtual = null;
 
@@ -1353,7 +1353,7 @@ async function _initSupabase(escopo = 'admin') {
 
   try {
     const colecoes = Object.keys(SUPABASE_TABLES).filter(
-      (colecao) => _acessoInterno || !COLECOES_INTERNAS.has(colecao)
+      (colecao) => _acessoLeitura || _acessoInterno || !COLECOES_INTERNAS.has(colecao)
     );
     await _carregarColecoesSupabase(colecoes.filter((colecao) => colecao !== 'arquivos'));
     await _carregarColecoesSupabase(['arquivos']);
@@ -1490,6 +1490,11 @@ const DB = {
     return _acessoInterno === true;
   },
 
+  /** True quando a sessao validada pode ler todo o conteudo publicado (inclui consulta). */
+  temAcessoLeitura() {
+    return _acessoLeitura === true;
+  },
+
   /** Dados basicos do usuario logado: { id, email } ou null. */
   usuarioAtual() {
     return _usuarioAtual ? { ..._usuarioAtual } : null;
@@ -1498,7 +1503,7 @@ const DB = {
   /** Retorna uma cópia de uma coleção */
   get(colecao) {
     // Defesa em profundidade: no index publico, colecao interna nao existe.
-    if (COLECOES_INTERNAS.has(colecao) && _modoPublico && !_acessoInterno) return [];
+    if (COLECOES_INTERNAS.has(colecao) && _modoPublico && !(_acessoLeitura || _acessoInterno)) return [];
     if (!_db || !_db[colecao]) return [];
     const lista = JSON.parse(JSON.stringify(_normalizeCollectionData(colecao, _db[colecao])));
     return lista.map(item => _decorateRuntimeUrls(colecao, item));
@@ -2215,6 +2220,7 @@ const DB = {
     DB.papel = (data === 'admin' || data === 'servidor' || data === 'consulta') ? data : null;
     _autenticado = !!DB.papel;
     _podeConsultar = !!DB.papel;
+    _acessoLeitura = !!DB.papel;
     _acessoInterno = DB.papel === 'admin' || DB.papel === 'servidor';
     DB.motivoUltimoAcesso = DB.papel ? 'ok' : 'sem_permissao';
     return DB.papel;
@@ -2285,6 +2291,7 @@ const DB = {
   async adminLogout() {
     DB.papel = null;
     _acessoInterno = false;
+    _acessoLeitura = false;
     _autenticado = false;
     _podeConsultar = false;
     _podeVerRascunhos = false;

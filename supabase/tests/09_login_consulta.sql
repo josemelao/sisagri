@@ -1,9 +1,10 @@
 -- ============================================================================
 -- 09_login_consulta.sql — regressao da fase 1a
 -- ----------------------------------------------------------------------------
--- Cobre o estado criado por 0017 a 0022 no projeto de teste:
+-- Cobre o estado criado por 0017 a 0023 no projeto de teste:
 --   * anon sem grants/policies de conteudo/Storage;
---   * consulta so publicado e sem PII (views publicas);
+--   * consulta le todo o publicado no index, incluindo PII e escala de ferias;
+--     as views publicas continuam existindo sem PII;
 --   * servidor le tudo e escreve sem excluir;
 --   * admin le/escreve/exclui e exige aal2 quando tem fator TOTP verificado;
 --   * app_seguranca e auditoria de configuracao.
@@ -153,13 +154,8 @@ begin
         v_esp_pub := 0;
         v_esp_draft := 0;
       elsif p.nome = 'consulta' then
-        if t.tabela in ('funcionarios', 'veiculos', 'escala_ferias') then
-          v_esp_pub := 0;
-          v_esp_draft := 0;
-        else
-          v_esp_pub := t.pub;
-          v_esp_draft := 0;
-        end if;
+        v_esp_pub := t.pub;
+        v_esp_draft := 0;
       else
         v_esp_pub := t.pub;
         v_esp_draft := t.draft;
@@ -200,6 +196,42 @@ begin
   end loop;
 end
 $matriz$;
+
+-- ---------------------------------------------------------------------------
+-- PII publicada: consulta le CPF, chassi e RENAVAM no index (dados sinteticos
+-- dentro da transacao, removidos pelo ROLLBACK).
+-- ---------------------------------------------------------------------------
+insert into public.funcionarios (nome, cpf, telefone, email, publish_status)
+values ('09 PII consulta', '123.456.789-00', '61 90000-0000', 'pii09@exemplo.test', 'published'),
+       ('09 PII draft', '987.654.321-00', '61 90000-0001', 'pii09draft@exemplo.test', 'draft');
+insert into public.veiculos (nome, chassi, renavam, publish_status)
+values ('09 PII veiculo', 'CHASSI-09-CONSULTA', 'RENAVAM-09-CONSULTA', 'published'),
+       ('09 PII veiculo draft', 'CHASSI-09-DRAFT', 'RENAVAM-09-DRAFT', 'draft');
+
+do $pii$
+declare
+  v_func int;
+  v_veic int;
+  v_draft int;
+begin
+  execute 'set local role authenticated';
+  perform set_config('request.jwt.claims', '{"sub":"33333333-3333-4333-8333-333333333333","role":"authenticated"}', true);
+  select count(*) into v_func
+  from public.funcionarios
+  where cpf = '123.456.789-00' and telefone = '61 90000-0000' and email = 'pii09@exemplo.test';
+  select count(*) into v_veic
+  from public.veiculos
+  where chassi = 'CHASSI-09-CONSULTA' and renavam = 'RENAVAM-09-CONSULTA';
+  select count(*) into v_draft
+  from public.funcionarios
+  where cpf = '987.654.321-00';
+  execute 'reset role';
+
+  insert into _r values ('select:consulta', 'pii_funcionarios', v_func = 1, v_func::text);
+  insert into _r values ('select:consulta', 'pii_veiculos', v_veic = 1, v_veic::text);
+  insert into _r values ('select:consulta', 'pii_rascunho', v_draft = 0, v_draft::text);
+end
+$pii$;
 
 -- ---------------------------------------------------------------------------
 -- Escrita em uma tabela sem PII (avisos): consulta/sem papel bloqueados;

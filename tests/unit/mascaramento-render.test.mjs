@@ -43,6 +43,7 @@ async function montar() {
   const usuario = criarElemento('div');
   const email = criarElemento('span');
   const navRel = criarElemento('a');
+  const navAdmin = criarElemento('a');
   const dashEscala = criarElemento('div');
   const dashAcesso = criarElemento('div');
 
@@ -63,6 +64,7 @@ async function montar() {
         'auth-usuario': usuario,
         'auth-email': email,
         'nav-relatorios': navRel,
+        'nav-admin': navAdmin,
         'dash-escala': dashEscala,
         'dash-acesso': dashAcesso,
         'main-content': criarElemento('main'),
@@ -73,7 +75,7 @@ async function montar() {
   await h.get('_initLocal')();
   h.run('carregarDados()');
 
-  return { h, detalheFunc, detalheVeic, entrar, usuario, email, navRel, dashEscala, dashAcesso };
+  return { h, detalheFunc, detalheVeic, entrar, usuario, email, navRel, navAdmin, dashEscala, dashAcesso };
 }
 
 test('anon nao ve CPF, telefone nem e-mail no detalhe do funcionario', async () => {
@@ -137,7 +139,7 @@ test('atualizarAuthUI esconde relatorios, escala e acesso rapido para anon', asy
 });
 
 test('atualizarAuthUI mostra a sessao e libera itens internos', async () => {
-  const { h, entrar, usuario, email, navRel, dashEscala, dashAcesso } = await montar();
+  const { h, entrar, usuario, email, navRel, navAdmin, dashEscala, dashAcesso } = await montar();
   h.run('_acessoInterno = true; _usuarioAtual = { id: "uid-1", email: "x@y.test" };');
 
   h.get('atualizarAuthUI')();
@@ -146,6 +148,31 @@ test('atualizarAuthUI mostra a sessao e libera itens internos', async () => {
   assert.equal(usuario.hidden, false);
   assert.equal(email.textContent, 'x@y.test');
   assert.equal(navRel.hidden, false);
+  assert.equal(navAdmin.hidden, false);
   assert.equal(dashEscala.hidden, false);
   assert.equal(dashAcesso.hidden, false);
+});
+
+test('consulta ve PII, relatorios, escala e acesso rapido, mas nao ve o link admin', async () => {
+  const { h, detalheFunc, detalheVeic, entrar, usuario, navRel, navAdmin, dashEscala, dashAcesso } = await montar();
+  h.run('_acessoLeitura = true; _acessoInterno = false; _autenticado = true; _usuarioAtual = { id: "uid-2", email: "consulta@y.test" };');
+
+  h.get('atualizarAuthUI')();
+
+  assert.equal(entrar.hidden, true);
+  assert.equal(usuario.hidden, false);
+  assert.equal(navRel.hidden, false);
+  assert.equal(dashEscala.hidden, false);
+  assert.equal(dashAcesso.hidden, false);
+  assert.equal(navAdmin.hidden, true);
+
+  h.get('openFuncionario')(1);
+  assert.match(detalheFunc.innerHTML, /CPF/);
+  assert.match(detalheFunc.innerHTML, /111\.222\.333-44/);
+  assert.match(detalheFunc.innerHTML, /Telefone/);
+  assert.match(detalheFunc.innerHTML, /ana@exemplo\.test/);
+
+  h.get('openVeiculo')(1);
+  assert.match(detalheVeic.innerHTML, /CHASSI-SENSIVEL/);
+  assert.match(detalheVeic.innerHTML, /RENAVAM-SENSIVEL/);
 });

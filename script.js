@@ -63,11 +63,18 @@ function renderSeMudou(container, assinatura, renderFn) {
   return true;
 }
 
-/** True quando a sessao atual pode ver dados internos (admin ou servidor). */
-function acessoInternoAtivo() {
+/** True quando a sessao atual tem acesso administrativo (admin ou servidor). */
+function acessoAdministrativoAtivo() {
   return typeof DB !== "undefined"
     && typeof DB.temAcessoInterno === "function"
     && DB.temAcessoInterno() === true;
+}
+
+/** True quando a sessao atual pode ver todo o conteudo publicado (inclui consulta). */
+function acessoInternoAtivo() {
+  if (typeof DB === "undefined") return false;
+  if (typeof DB.temAcessoLeitura === "function" && DB.temAcessoLeitura() === true) return true;
+  return acessoAdministrativoAtivo();
 }
 
 function findPublishedById(list, id) {
@@ -518,7 +525,7 @@ function deveRecarregarAposEventoAuth(evento, identidadeAtual, identidadeAnterio
 
 /** Revalida a permissao no maximo uma vez por hora, sem abrir o boot. */
 async function revalidarAcessoWhenPageBecomesActive() {
-  if (!acessoInternoAtivo()) return;
+  if (!acessoAdministrativoAtivo()) return;
   if (document.visibilityState === 'hidden' || authRecarregando || revalidandoAcesso) return;
   if (typeof DB === "undefined" || typeof DB.isStaff !== "function") return;
 
@@ -1538,6 +1545,7 @@ async function recarregarAposAuth(acao) {
 /** Mostra a sessao; esconde itens restritos para quem nao e staff. */
 function atualizarAuthUI() {
   const interno = acessoInternoAtivo();
+  const administra = acessoAdministrativoAtivo();
   const autenticado = (typeof DB !== "undefined" && typeof DB.autenticado === "function"
     ? DB.autenticado()
     : false) || interno;
@@ -1556,7 +1564,7 @@ function atualizarAuthUI() {
   if (box) box.hidden = !autenticado;
   if (email) email.textContent = autenticado && usuario ? (usuario.email || "Sess\u00e3o interna") : "";
   if (navRel) navRel.hidden = !interno;
-  if (navAdmin) navAdmin.hidden = !interno;
+  if (navAdmin) navAdmin.hidden = !administra;
   if (dashEscala) dashEscala.hidden = !interno;
   if (dashAcesso) dashAcesso.hidden = !interno;
 }
