@@ -137,6 +137,18 @@ no repositório privado de operação (`docs/qualidade/linha-de-base-lint.md`).
   Card. A remoção dos índices existentes depende do recrawl (ou de uma remoção
   manual no Search Console).
 
+## Repositórios
+
+| Repositório | Conteúdo |
+|---|---|
+| `josemelao/sisagri` (público) | runtime, código, testes, scripts, migrations, Edge Functions e deploy |
+| `josemelao/sisagri-operacao` (privado) | planos, handoff, ADRs, auditorias, specs e seeds de teste |
+
+Tarefa que mexe em código e documentação gera **dois commits**: um em cada
+repositório. A documentação operacional nunca volta para o repositório público;
+o `npm run check:repo` falha se `docs/`, `supabase/README.md` ou
+`supabase/tests/00a_seed_auth.sql` reaparecerem aqui.
+
 ## Documentação
 
 - `AGENTS.md` — regras de trabalho no repositório.

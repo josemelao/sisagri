@@ -9,10 +9,11 @@
     "lint": "eslint .",
     "test": "node --test \"tests/unit/**/*.test.mjs\"",
     "guard": "node scripts/check-innerhtml.mjs",
+    "check:repo": "node scripts/check-repo-layout.mjs",
     "icones": "node scripts/gerar-icones.mjs",
     "test:e2e": "playwright test",
     "visual:diff": "node scripts/visual/css-diff.mjs",
-    "check": "npm run syntax && npm run lint && npm run guard && npm test"
+    "check": "npm run check:repo && npm run syntax && npm run lint && npm run guard && npm test"
   },
   "devDependencies": {
     "@playwright/test": "^1.64.1",

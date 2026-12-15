@@ -112,6 +112,33 @@ specs) fica no repositório privado `josemelao/sisagri-operacao`.
 - `docs/planos/v2-plano-refatoracao.md` (no repo privado; plano mestre)
 - `README.md` (setup, testes e deploy)
 
+### Dois repositorios — regra de commit e push
+Este projeto usa **dois repositorios independentes**. Antes de commitar, confira
+em qual pasta/remote voce esta com `git -C <pasta> remote -v`.
+
+| Repositorio | Caminho local | Remote | Recebe |
+|---|---|---|---|
+| Publico | `C:\Users\PICHAU\Desktop\SisAgri` | `josemelao/sisagri` | runtime, HTML/CSS/JS, assets, tests, scripts, migrations, Edge Functions, CI e Pages |
+| Privado | `C:\Users\PICHAU\Desktop\SisAgri-Operacao` | `josemelao/sisagri-operacao` | planos, handoff, ADRs, auditorias, specs, seeds de teste e documentacao operacional |
+
+Regras:
+- Nunca copiar/mover documentacao operacional (`docs/`, handoff, auditoria,
+  specs, seeds) para o repo publico.
+- Nunca copiar runtime/codigo/testes para o repo privado.
+- Tarefa que altera codigo **e** documentacao gera **dois commits**: um no
+  publico (codigo/testes) e outro no privado (plano/handoff com o hash e as
+  provas do commit publico). Nao faca um commit unico tentando juntar os dois.
+- Se a tarefa tocar so um dos repos, commite so nele.
+- O repo publico nao deve voltar a ter `docs/`, `supabase/README.md` nem
+  `supabase/tests/00a_seed_auth.sql`; o guard `npm run check:repo` falha se
+  esses caminhos reaparecerem.
+- **Push:** sem autorizacao explicita, commit local sim e push nao. Quando o
+  dono autorizar uma etapa, o push pode ser feito no(s) repo(s) que a etapa
+  tocar; se ela tocar os dois, os dois podem ser enviados na mesma autorizacao.
+  Nunca faca push de docs no publico nem de codigo no privado.
+- `AGENTS.md` e `README.md` do publico sao a fonte de verdade para o agente;
+  o `AGENTS.md` do privado complementa as regras da operacao.
+
 ### Modelo mental do sistema
 **Fluxo público:** `index.html` → `dados.js` / Supabase / `db.js` → `script.js`
 
