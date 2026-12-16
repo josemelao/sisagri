@@ -93,7 +93,13 @@
 
 @media (max-width: 640px) {
   .relatorio-toolbar {
-    flex-direction: column-reverse;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .relatorio-actions {
+    margin-left: 0;
+    justify-content: flex-end;
   }
 
   .relatorio-toolbar-btn {

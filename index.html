@@ -800,15 +800,17 @@
             <button class="relatorio-toolbar-btn" id="relatorio-back-btn" type="button">
               <i class="ph-bold ph-arrow-left"></i> Voltar
             </button>
-            <button class="relatorio-toolbar-btn" id="relatorio-pii-btn" type="button" aria-pressed="false">
-              <i class="ph-bold ph-eye"></i> <span id="relatorio-pii-label">Revelar dados</span>
-            </button>
-            <button class="relatorio-toolbar-btn" id="relatorio-csv-btn" type="button">
-              <i class="ph-bold ph-download-simple"></i> Baixar CSV
-            </button>
-            <button class="relatorio-toolbar-btn relatorio-toolbar-btn--primary" id="relatorio-print-btn" type="button">
-              <i class="ph-bold ph-printer"></i> Imprimir
-            </button>
+            <div class="relatorio-actions">
+              <button class="relatorio-toolbar-btn" id="relatorio-pii-btn" type="button" aria-pressed="false">
+                <i class="ph-bold ph-eye"></i> <span id="relatorio-pii-label">Revelar dados</span>
+              </button>
+              <button class="relatorio-toolbar-btn" id="relatorio-csv-btn" type="button">
+                <i class="ph-bold ph-download-simple"></i> Baixar CSV
+              </button>
+              <button class="relatorio-toolbar-btn relatorio-toolbar-btn--primary" id="relatorio-print-btn" type="button">
+                <i class="ph-bold ph-printer"></i> Imprimir
+              </button>
+            </div>
           </div>
           <div class="relatorio-print-area" id="relatorio-print-area"></div>
         </div>

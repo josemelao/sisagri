@@ -93,6 +93,13 @@ test('_colunasDaColecao usa lista publica no anon e * no staff', () => {
   assert.equal(fn('avisos', false), '*');
 });
 
+test('_colunasDaColecao de arquivos inclui updated_at para staff', () => {
+  const h = carregar();
+  const fn = h.run('typeof _colunasDaColecao === "undefined" ? null : _colunasDaColecao');
+  assert.match(fn('arquivos', true), /updated_at/);
+  assert.equal(fn('arquivos', false).includes('updated_at'), false);
+});
+
 test('anon nao consulta escala e a colecao fica vazia', async () => {
   const h = carregar();
   const { cliente, chamadas } = criarClienteEspiao();

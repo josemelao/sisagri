@@ -959,6 +959,20 @@ function iniciarModoPrevia() {
     boot.setAttribute("aria-busy", "false");
   }
 
+  const notificarErroPrevia = (mensagem) => {
+    try {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({
+          tipo: "sisagri-previa-erro",
+          nonce,
+          mensagem: String(mensagem || "Falha ao renderizar a prévia."),
+        }, location.origin);
+      }
+    } catch {}
+  };
+  window.addEventListener("error", (ev) => notificarErroPrevia(ev?.message || "Erro ao carregar a prévia."));
+  window.addEventListener("unhandledrejection", (ev) => notificarErroPrevia(ev?.reason?.message || "Erro ao carregar a prévia."));
+
   initAcoesDelegadas();
   initAcessibilidade();
 
@@ -978,7 +992,20 @@ function iniciarModoPrevia() {
 
 document.addEventListener("DOMContentLoaded", () => {
   if (MODO_PREVIA) {
-    iniciarModoPrevia();
+    try {
+      iniciarModoPrevia();
+    } catch (erro) {
+      console.error("[App] Falha ao iniciar a prévia.", erro);
+      try {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({
+            tipo: "sisagri-previa-erro",
+            nonce: "",
+            mensagem: erro?.message || "Falha ao iniciar a prévia.",
+          }, location.origin);
+        }
+      } catch {}
+    }
     return;
   }
 
@@ -1320,7 +1347,9 @@ function getEventoTiming(e) {
   const inicio = isPrazo
     ? parseEventoDateTime(inicioBase, e.hora, false)
     : parseEventoDateTime(e.data, e.hora, false);
-  const fimData = e.data_fim || e.data;
+  const fimData = isPrazo
+    ? (e.data_fim || e.data)
+    : (e.data_fim && (!e.data || e.data_fim >= e.data) ? e.data_fim : e.data);
   const fim = parseEventoDateTime(fimData, e.hora_fim || (isPrazo ? e.hora : null), true);
   const agora = new Date();
   const referenciaFim = fim || inicio;
@@ -4187,7 +4216,7 @@ function openDetail(overlayId, opcoes = {}) {
       if (!toolbar) {
         toolbar = document.createElement("div");
         toolbar.className = "detail-actions";
-        const content = panel.querySelector ? panel.querySelector(":scope > div[id$='-detail-content'], :scope > div") : null;
+        const content = panel.querySelector ? panel.querySelector('[id$="-detail-content"]') : null;
         if (content && content.parentNode === panel) panel.insertBefore(toolbar, content);
         else panel.appendChild(toolbar);
       }
@@ -4200,8 +4229,11 @@ function openDetail(overlayId, opcoes = {}) {
         toolbar.appendChild(btn);
       }
     }
-    if (typeof history !== "undefined" && history.replaceState && location.hash !== opcoes.link) {
-      history.replaceState(null, "", opcoes.link);
+    const ehPrevia = typeof MODO_PREVIA !== "undefined" && MODO_PREVIA;
+    if (!ehPrevia && typeof history !== "undefined" && history.replaceState && location.hash !== opcoes.link) {
+      try {
+        history.replaceState(null, "", opcoes.link);
+      } catch {}
     }
   }
 
@@ -4210,6 +4242,7 @@ function openDetail(overlayId, opcoes = {}) {
     DETAIL_FOCUS_RETURN.set(overlay, ativo);
   }
 
+  document.body.classList.add("detail-open");
   overlay.hidden = false;
   overlay.classList.remove("is-closing");
 
@@ -4324,8 +4357,11 @@ function closeDetail(overlayId) {
     }
     DETAIL_FOCUS_RETURN.delete(overlay);
     if (ultimoDetalhe?.overlayId === overlayId) ultimoDetalhe = null;
+    if (!document.querySelector(".detail-overlay.open")) document.body.classList.remove("detail-open");
     if (typeof rotaDoHash === "function" && rotaDoHash().recurso && typeof history !== "undefined" && history.replaceState) {
-      history.replaceState(null, "", "#/" + (paginaAtiva || "dashboard"));
+      try {
+        history.replaceState(null, "", "#/" + (paginaAtiva || "dashboard"));
+      } catch {}
     }
 
     requestAnimationFrame(() => {

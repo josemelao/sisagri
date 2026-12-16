@@ -309,8 +309,8 @@
 /* ---------- SELO DE FRESCOR / OFFLINE (Fase 2.2) ---------- */
 .db-freshness {
   position: fixed;
-  top: 10px;
-  right: 14px;
+  bottom: 14px;
+  left: 14px;
   z-index: 950;
   display: inline-flex;
   align-items: center;
@@ -327,6 +327,7 @@
 }
 .db-freshness[hidden],
 .db-freshness [hidden] { display: none !important; }
+body.detail-open .db-freshness { display: none !important; }
 .db-freshness.is-offline {
   border-color: rgba(180, 83, 9, 0.35);
   color: #7a4f00;

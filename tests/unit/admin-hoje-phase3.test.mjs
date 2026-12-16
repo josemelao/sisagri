@@ -69,6 +69,17 @@ test('eventoDentroProximos7Dias e feriasAtivasHoje usam data local', async () =>
   assert.equal(feriasHoje({}, agora), false);
 });
 
+test('validarPeriodoEvento bloqueia data/hora final anterior', async () => {
+  const h = await montar();
+  const validar = h.get('validarPeriodoEvento');
+
+  assert.match(validar({ tipo: 'evento', data: '2026-12-17', data_fim: '2026-12-16' }), /data final/i);
+  assert.match(validar({ tipo: 'evento', data: '2026-12-17', hora: '15:00', hora_fim: '14:00' }), /hora final/i);
+  assert.equal(validar({ tipo: 'evento', data: '2026-12-17', data_fim: '2026-12-18', hora: '15:00', hora_fim: '09:00' }), '');
+  assert.equal(validar({ tipo: 'evento', data: '2026-12-17', data_fim: '2026-12-17', hora: '09:00', hora_fim: '10:00' }), '');
+  assert.equal(validar({ tipo: 'prazo', data_fim: '2026-12-16' }), '');
+});
+
 test('calcularResumoHoje agrupa rascunhos, desatualizados, proximos e ferias', async () => {
   const h = await montar({
     avisos: [

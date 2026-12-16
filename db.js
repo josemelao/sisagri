@@ -945,7 +945,8 @@ function _toSupabasePayload(colecao, registro) {
 /** Colunas do SELECT conforme o perfil. `arquivos` mantem a lista historica. */
 function _colunasDaColecao(colecao, interno) {
   if (colecao === 'arquivos') {
-    return 'id,nome,tipo,tags,url,arquivo_nome,storage_path,storage_bucket,publish_status';
+    return 'id,nome,tipo,tags,url,arquivo_nome,storage_path,storage_bucket,publish_status'
+      + (interno ? ',updated_at' : '');
   }
   if (interno) return '*';
   return CAMPOS_PUBLICOS[colecao] || '*';

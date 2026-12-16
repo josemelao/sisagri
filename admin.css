@@ -538,17 +538,47 @@
     }
     .overview-num { font-family: var(--font-serif); font-size: 2rem; color: var(--accent); line-height: 1; }
     .overview-label { font-size: 0.75rem; color: var(--text-secondary); margin-top: 4px; }
-    .overview-grid--hoje { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
-    .hoje-card { display: flex; flex-direction: column; gap: 10px; }
+    .overview-grid--hoje {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      max-width: 1160px;
+      gap: 16px;
+    }
+    .hoje-card { display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; box-shadow: 0 2px 10px rgba(20, 40, 30, .05); }
+    .hoje-card--full { grid-column: 1 / -1; }
+    .hoje-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .hoje-card-title-wrap { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+    .hoje-card-icon {
+      width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: var(--accent-light, #e8f3ec); color: var(--accent, #2d6a4f); font-size: 1rem;
+    }
+    .hoje-card-texts { min-width: 0; }
     .hoje-card-title { font-size: 0.98rem; color: var(--text-primary); margin: 0; }
-    .hoje-card-sub { font-size: 0.75rem; color: var(--text-muted); margin: 2px 0 0; }
-    .hoje-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-    .hoje-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-    .hoje-list-item { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+    .hoje-card-sub { font-size: 0.74rem; color: var(--text-muted); margin: 2px 0 0; line-height: 1.35; }
+    .hoje-count {
+      min-width: 28px; height: 28px; padding: 0 8px; border-radius: 999px;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: var(--accent, #2d6a4f); color: #fff; font-size: 0.78rem; font-weight: 700;
+    }
+    .hoje-count--zero { background: var(--surface-2); color: var(--text-muted); border: 1px solid var(--border); }
+    .hoje-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .hoje-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+    .hoje-list-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--border); }
     .hoje-list-item:last-child { border-bottom: none; }
-    .hoje-item-titulo { font-size: 0.82rem; font-weight: 600; color: var(--text-primary); }
-    .hoje-item-meta { font-size: 0.74rem; color: var(--text-muted); }
-    .hoje-empty, .hoje-more { font-size: 0.78rem; color: var(--text-muted); margin: 0; }
+    .hoje-item-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .hoje-item-titulo { font-size: 0.82rem; font-weight: 600; color: var(--text-primary); overflow-wrap: anywhere; }
+    .hoje-item-meta { font-size: 0.74rem; color: var(--text-muted); overflow-wrap: anywhere; }
+    .hoje-list-item .btn { flex-shrink: 0; }
+    .hoje-empty-box { display: flex; align-items: center; gap: 8px; padding: 4px 0; color: var(--text-muted); }
+    .hoje-empty-box i { font-size: 1.1rem; color: var(--accent, #2d6a4f); opacity: .65; }
+    .hoje-empty { font-size: 0.8rem; color: var(--text-muted); margin: 0; }
+    .hoje-more { font-size: 0.72rem; color: var(--text-muted); margin: 2px 0 0; }
+    .hoje-rule-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .hoje-chip {
+      font-size: 0.7rem; padding: 3px 8px; border-radius: 999px;
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text-secondary);
+    }
 
     .actions-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 20px; }
     .actions-bar .search-input {

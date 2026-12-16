@@ -737,6 +737,46 @@ function abrirSecaoAdmin(key) {
   if (nav) nav.click();
 }
 
+function _hojeCardHead(card, icone, titulo, subtitulo, badge) {
+  const head = _hojeEl('div', 'hoje-card-head');
+  const wrap = _hojeEl('div', 'hoje-card-title-wrap');
+  const iconBox = _hojeEl('span', 'hoje-card-icon');
+  const icon = document.createElement('i');
+  icon.className = `ph-bold ${icone}`;
+  icon.setAttribute('aria-hidden', 'true');
+  iconBox.appendChild(icon);
+  wrap.appendChild(iconBox);
+  const texts = _hojeEl('div', 'hoje-card-texts');
+  texts.appendChild(_hojeEl('h2', 'hoje-card-title', titulo));
+  if (subtitulo) texts.appendChild(_hojeEl('p', 'hoje-card-sub', subtitulo));
+  wrap.appendChild(texts);
+  head.appendChild(wrap);
+  if (badge !== undefined) {
+    const badgeEl = _hojeEl('span', badge > 0 ? 'hoje-count' : 'hoje-count hoje-count--zero', String(badge));
+    badgeEl.setAttribute('aria-label', `${badge} item(ns)`);
+    head.appendChild(badgeEl);
+  }
+  card.appendChild(head);
+}
+
+function _hojeVazio(card, icone, texto) {
+  const box = _hojeEl('div', 'hoje-empty-box');
+  const icon = document.createElement('i');
+  icon.className = `ph-bold ${icone}`;
+  icon.setAttribute('aria-hidden', 'true');
+  box.appendChild(icon);
+  box.appendChild(_hojeEl('span', 'hoje-empty', texto));
+  card.appendChild(box);
+}
+
+function _hojeItem(li, titulo, meta, botao) {
+  const info = _hojeEl('div', 'hoje-item-info');
+  info.appendChild(_hojeEl('span', 'hoje-item-titulo', titulo));
+  if (meta) info.appendChild(_hojeEl('span', 'hoje-item-meta', meta));
+  li.appendChild(info);
+  if (botao) li.appendChild(botao);
+}
+
 function renderOverview() {
   const grid = document.getElementById('overview-grid');
   if (!grid) return;
@@ -745,18 +785,15 @@ function renderOverview() {
   grid.textContent = '';
   grid.classList.add('overview-grid--hoje');
 
-  const criarCard = (titulo, subtitulo) => {
-    const card = _hojeEl('section', 'overview-card hoje-card');
-    const head = _hojeEl('div', 'hoje-card-head');
-    head.appendChild(_hojeEl('h2', 'hoje-card-title', titulo));
-    if (subtitulo) head.appendChild(_hojeEl('p', 'hoje-card-sub', subtitulo));
-    card.appendChild(head);
+  const criarCard = (titulo, subtitulo, icone, badge, classeExtra = '') => {
+    const card = _hojeEl('section', `overview-card hoje-card ${classeExtra}`.trim());
+    _hojeCardHead(card, icone, titulo, subtitulo, badge);
     grid.appendChild(card);
     return card;
   };
 
-  // 1. Atalhos
-  const atalhos = criarCard('Atalhos', 'Ações frequentes do painel');
+  // 1. Atalhos (linha completa)
+  const atalhos = criarCard('Atalhos', 'Ações frequentes do painel', 'ph-list', undefined, 'hoje-card--full');
   const atalhosBox = _hojeEl('div', 'hoje-actions');
   atalhosBox.appendChild(_hojeBotao('Novo aviso', 'novo-aviso'));
   atalhosBox.appendChild(_hojeBotao('Novo evento', 'novo-evento'));
@@ -767,13 +804,12 @@ function renderOverview() {
   atalhos.appendChild(atalhosBox);
 
   // 2. Rascunhos pendentes
-  const cardRasc = criarCard('Rascunhos pendentes', `${resumo.rascunhos.length} registro(s)`);
+  const cardRasc = criarCard('Rascunhos pendentes', 'Aguardando publicação ou revisão', 'ph-file-text', resumo.rascunhos.length);
   if (!resumo.rascunhos.length) {
-    cardRasc.appendChild(_hojeEl('p', 'hoje-empty', 'Nenhum rascunho pendente.'));
+    _hojeVazio(cardRasc, 'ph-check-circle', 'Nenhum rascunho pendente.');
   } else {
     const lista = _hojeLista(resumo.rascunhos.slice(0, 5), (li, item) => {
-      li.appendChild(_hojeEl('span', 'hoje-item-titulo', `${item.titulo} · ${item.colecaoLabel}`));
-      li.appendChild(_hojeBotao('Revisar', 'admin-abrir-secao', { secao: item.colecao }));
+      _hojeItem(li, item.titulo, item.colecaoLabel, _hojeBotao('Revisar', 'admin-abrir-secao', { secao: item.colecao }));
     });
     lista.setAttribute('aria-label', 'Rascunhos pendentes');
     cardRasc.appendChild(lista);
@@ -781,66 +817,63 @@ function renderOverview() {
   }
 
   // 3. Conteúdo desatualizado (> 6 meses)
-  const cardAntigo = criarCard('Conteúdo desatualizado', 'Registros sem atualização há mais de 6 meses');
+  const cardAntigo = criarCard('Conteúdo desatualizado', 'Sem atualização há mais de 6 meses', 'ph-clock-counter-clockwise', resumo.desatualizados.length);
   if (!resumo.desatualizados.length) {
-    cardAntigo.appendChild(_hojeEl('p', 'hoje-empty', 'Nenhum conteúdo desatualizado.'));
+    _hojeVazio(cardAntigo, 'ph-check-circle', 'Nenhum conteúdo desatualizado.');
   } else {
     const lista = _hojeLista(resumo.desatualizados.slice(0, 5), (li, item) => {
-      li.appendChild(_hojeEl('span', 'hoje-item-titulo', `${item.titulo} · ${item.colecaoLabel}`));
       const data = new Date(item.updated_at);
       const dataTxt = Number.isNaN(data.getTime()) ? item.updated_at : data.toLocaleDateString('pt-BR');
-      li.appendChild(_hojeEl('span', 'hoje-item-meta', dataTxt));
-      li.appendChild(_hojeBotao('Revisar', 'admin-abrir-secao', { secao: item.colecao }));
+      _hojeItem(li, item.titulo, `${item.colecaoLabel} · ${dataTxt}`, _hojeBotao('Revisar', 'admin-abrir-secao', { secao: item.colecao }));
     });
     lista.setAttribute('aria-label', 'Conteúdo desatualizado');
     cardAntigo.appendChild(lista);
   }
   if (resumo.semData > 0) {
-    cardAntigo.appendChild(_hojeEl('p', 'hoje-more', `${resumo.semData} registro(s) sem data de atualização (não acusados como desatualizados).`));
+    cardAntigo.appendChild(_hojeEl('p', 'hoje-more', `${resumo.semData} registro(s) sem data de atualização (não avaliados).`));
   }
 
   // 4. Cadastro incompleto
-  const cardInc = criarCard('Cadastro incompleto', `${resumo.incompletos.length} registro(s) com pendência(s)`);
+  const cardInc = criarCard('Cadastro incompleto', 'Campos obrigatórios, links e datas a revisar', 'ph-warning', resumo.incompletos.length);
   if (!resumo.incompletos.length) {
-    cardInc.appendChild(_hojeEl('p', 'hoje-empty', 'Cadastro em dia.'));
+    _hojeVazio(cardInc, 'ph-check-circle', 'Cadastro em dia.');
   } else {
     const contagem = {};
     resumo.incompletos.forEach((item) => item.regras.forEach((r) => { contagem[r] = (contagem[r] || 0) + 1; }));
-    const resumoRegras = _hojeEl('p', 'hoje-item-meta', Object.entries(contagem).map(([r, n]) => `${r}: ${n}`).join(' · '));
-    cardInc.appendChild(resumoRegras);
+    const chips = _hojeEl('div', 'hoje-rule-chips');
+    Object.entries(contagem).forEach(([regra, qtd]) => {
+      chips.appendChild(_hojeEl('span', 'hoje-chip', `${regra} · ${qtd}`));
+    });
+    cardInc.appendChild(chips);
     const lista = _hojeLista(resumo.incompletos.slice(0, 5), (li, item) => {
-      li.appendChild(_hojeEl('span', 'hoje-item-titulo', `${item.titulo} · ${item.colecaoLabel}`));
-      li.appendChild(_hojeEl('span', 'hoje-item-meta', item.regras.join(', ')));
-      li.appendChild(_hojeBotao('Revisar', 'admin-abrir-secao', { secao: item.colecao }));
+      _hojeItem(li, item.titulo, `${item.colecaoLabel} · ${item.regras.join(', ')}`, _hojeBotao('Revisar', 'admin-abrir-secao', { secao: item.colecao }));
     });
     lista.setAttribute('aria-label', 'Cadastro incompleto');
     cardInc.appendChild(lista);
+    if (resumo.incompletos.length > 5) cardInc.appendChild(_hojeEl('p', 'hoje-more', `+ ${resumo.incompletos.length - 5} outro(s)`));
   }
 
   // 5. Próximos 7 dias
-  const card7 = criarCard('Próximos 7 dias', 'Eventos ativos e futuros');
+  const card7 = criarCard('Próximos 7 dias', 'Eventos ativos e futuros', 'ph-calendar-blank', resumo.proximos7.length);
   if (!resumo.proximos7.length) {
-    card7.appendChild(_hojeEl('p', 'hoje-empty', 'Nenhum evento nos próximos 7 dias.'));
+    _hojeVazio(card7, 'ph-calendar-blank', 'Nenhum evento nos próximos 7 dias.');
   } else {
     const lista = _hojeLista(resumo.proximos7.slice(0, 5), (li, item) => {
       const hora = item.hora ? ` ${item.hora}` : '';
-      li.appendChild(_hojeEl('span', 'hoje-item-titulo', item.titulo || 'Evento'));
-      li.appendChild(_hojeEl('span', 'hoje-item-meta', `${item.data}${hora}${item.local ? ` · ${item.local}` : ''}`));
+      _hojeItem(li, item.titulo || 'Evento', `${item.data}${hora}${item.local ? ` · ${item.local}` : ''}`);
     });
     lista.setAttribute('aria-label', 'Próximos 7 dias');
     card7.appendChild(lista);
-    const btnAgenda = _hojeBotao('Abrir Agenda', 'admin-abrir-secao', { secao: 'agendaEventos' });
-    card7.appendChild(btnAgenda);
+    card7.appendChild(_hojeBotao('Abrir Agenda', 'admin-abrir-secao', { secao: 'agendaEventos' }));
   }
 
   // 6. Equipe de férias hoje
-  const cardFerias = criarCard('Equipe de férias hoje', `${resumo.feriasHoje.length} pessoa(s)`);
+  const cardFerias = criarCard('Equipe de férias hoje', 'Pessoas em férias na data de hoje', 'ph-umbrella', resumo.feriasHoje.length);
   if (!resumo.feriasHoje.length) {
-    cardFerias.appendChild(_hojeEl('p', 'hoje-empty', 'Ninguém de férias hoje.'));
+    _hojeVazio(cardFerias, 'ph-umbrella', 'Ninguém de férias hoje.');
   } else {
     const lista = _hojeLista(resumo.feriasHoje.slice(0, 5), (li, item) => {
-      li.appendChild(_hojeEl('span', 'hoje-item-titulo', `${item.nome || '—'}${item.cargo ? ` · ${item.cargo}` : ''}`));
-      li.appendChild(_hojeEl('span', 'hoje-item-meta', `até ${item.periodo_fim || '—'}`));
+      _hojeItem(li, `${item.nome || '—'}${item.cargo ? ` · ${item.cargo}` : ''}`, `até ${item.periodo_fim || '—'}`);
     });
     lista.setAttribute('aria-label', 'Equipe de férias hoje');
     cardFerias.appendChild(lista);
@@ -848,7 +881,7 @@ function renderOverview() {
   }
 
   // 7. Últimas alterações (assincrono)
-  const cardAlt = criarCard('Últimas alterações', 'Registros recentes do histórico');
+  const cardAlt = criarCard('Últimas alterações', 'Últimos 5 registros do histórico', 'ph-clock-counter-clockwise', undefined);
   const altBody = _hojeEl('div', 'hoje-last-changes');
   altBody.textContent = 'Carregando histórico...';
   cardAlt.appendChild(altBody);
@@ -858,25 +891,25 @@ function renderOverview() {
       if (seq !== overviewRenderSeq) return;
       altBody.textContent = '';
       if (!resposta || !resposta.ok) {
-        altBody.appendChild(_hojeEl('p', 'hoje-empty', 'Histórico indisponível no momento.'));
+        _hojeVazio(altBody, 'ph-info', 'Histórico indisponível no momento.');
         return;
       }
       if (!resposta.itens.length) {
-        altBody.appendChild(_hojeEl('p', 'hoje-empty', 'Nenhuma alteração registrada.'));
+        _hojeVazio(altBody, 'ph-info', 'Nenhuma alteração registrada.');
         return;
       }
       const lista = _hojeLista(resposta.itens, (li, item) => {
         const quando = item.em ? new Date(item.em).toLocaleString('pt-BR') : '';
         const rotulo = AUDITORIA_ROTULOS_TABELA[item.tabela] || item.tabela || '—';
         const op = AUDITORIA_OPERACOES[item.operacao] || item.operacao || '—';
-        li.appendChild(_hojeEl('span', 'hoje-item-titulo', `${rotulo} · ${op}`));
-        li.appendChild(_hojeEl('span', 'hoje-item-meta', `${quando}${item.usuario_email ? ` · ${item.usuario_email}` : ''}`));
+        _hojeItem(li, `${rotulo} · ${op}`, `${quando}${item.usuario_email ? ` · ${item.usuario_email}` : ''}`);
       });
       lista.setAttribute('aria-label', 'Últimas alterações');
       altBody.appendChild(lista);
     }).catch(() => {
       if (seq !== overviewRenderSeq) return;
-      altBody.textContent = 'Histórico indisponível no momento.';
+      altBody.textContent = '';
+      _hojeVazio(altBody, 'ph-info', 'Histórico indisponível no momento.');
     });
   } else {
     altBody.textContent = 'Histórico indisponível no momento.';
@@ -2732,7 +2765,7 @@ const PREVIA_COLECOES_PUBLICAS = [
   'veiculos',
 ];
 
-const PREVIA_TIMEOUT_MS = 8000;
+const PREVIA_TIMEOUT_MS = 12000;
 let _previaAtiva = null;
 
 /** Traduz o `data-salvar` do modal na colecao que tem detalhe publico. */
@@ -2833,6 +2866,8 @@ function abrirPrevia(colecao, id) {
   overlay.hidden = false;
   overlay.classList.add('open');
   if (estado) estado.hidden = true;
+  const estadoTexto = document.getElementById('preview-estado-texto');
+  if (estadoTexto) estadoTexto.textContent = 'Não foi possível carregar a prévia.';
 
   const fechar = overlay.querySelector('[data-acao="fechar-previa"]');
   if (fechar && typeof fechar.focus === 'function') fechar.focus();
@@ -2905,8 +2940,9 @@ function tratarMensagemPrevia(evento) {
   }
 
   if (dados.tipo === 'sisagri-previa-erro') {
-    if (!ativa.nonce || dados.nonce !== ativa.nonce) return;
-    previaFalhou('A prévia não conseguiu renderizar este registro.');
+    if (ativa.nonce && dados.nonce && dados.nonce !== ativa.nonce) return;
+    const detalhe = dados.mensagem ? ` (${String(dados.mensagem).slice(0, 160)})` : '';
+    previaFalhou(`A prévia não conseguiu renderizar este registro.${detalhe}`);
   }
 }
 
@@ -4715,6 +4751,18 @@ function toggleEventoTipoFields() {
   }
 }
 
+function validarPeriodoEvento(dados) {
+  if (!dados || dados.tipo === 'prazo') return '';
+  if (dados.data && dados.data_fim && dados.data_fim < dados.data) {
+    return 'A data final não pode ser anterior à data inicial.';
+  }
+  const mesmaData = Boolean(dados.data && (!dados.data_fim || dados.data_fim === dados.data));
+  if (mesmaData && dados.hora && dados.hora_fim && dados.hora_fim < dados.hora) {
+    return 'A hora final não pode ser anterior à hora inicial.';
+  }
+  return '';
+}
+
 function novoEvento() {
   abrirModalV2(formEvento());
   setTimeout(toggleEventoTipoFields, 0);
@@ -4748,6 +4796,12 @@ async function salvarEvento(id) {
   if (isPrazo) {
     if (!validarObrigatorioV2('ev-data-fim', 'Informe a data final do prazo.')) return;
   } else if (!validarObrigatorioV2('ev-data', 'Informe a data inicial.')) {
+    return;
+  }
+
+  const erroPeriodo = validarPeriodoEvento(dados);
+  if (erroPeriodo) {
+    toast(erroPeriodo, 'error');
     return;
   }
 

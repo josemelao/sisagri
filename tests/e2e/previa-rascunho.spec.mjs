@@ -164,6 +164,39 @@ test.describe('previa de rascunho', () => {
     expect(pedidos).not.toContain('/dados.js');
   });
 
+  test('3b. previa de evento renderiza o detalhe com data invalida legada', async ({ page }) => {
+    await page.goto('/index.html');
+    await esperarBoot(page);
+
+    const nonce = await montarIframePrevia(page);
+    const frame = await frameDaPrevia(page);
+    const registro = {
+      id: 9910,
+      titulo: 'Evento Previa',
+      tipo: 'evento',
+      data: '2026-12-17',
+      data_fim: '2026-12-16',
+      hora: '09:00',
+      local: 'Sala',
+      desc: 'Teste de previa',
+      publish_status: 'draft',
+    };
+    await page.evaluate(({ nonce, registro }) => {
+      const frame = document.getElementById('previa-test-frame');
+      frame.contentWindow.postMessage({
+        tipo: 'sisagri-previa-registro',
+        nonce,
+        colecao: 'agendaEventos',
+        registro,
+        relacionados: {},
+      }, location.origin);
+    }, { nonce, registro });
+
+    await expect(frame.locator('#evento-detail-overlay')).toBeVisible();
+    await expect(frame.locator('#evento-detail-content')).toContainText('Evento Previa');
+    await expect(frame.locator('#evento-detail-overlay [data-acao="copiar-link-detalhe"]')).toBeVisible();
+  });
+
   test('4. o modal v2 ganha o botao Previa antes do Salvar', async ({ page }) => {
     // Nao precisa de login: `abrirModalV2` e as funcoes `form*` sao globais.
     // Foi aqui que o insertBefore quebrou (o Salvar nao e filho do rodape).
