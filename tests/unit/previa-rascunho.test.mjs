@@ -55,6 +55,15 @@ before(async () => {
 /* publico: allowlist e validacao da mensagem                          */
 /* ------------------------------------------------------------------ */
 
+test('origemPreviaCompativel aceita origens file:// equivalentes e mantem http estrito', () => {
+  const compat = publico.get('origemPreviaCompativel');
+  assert.equal(compat('null', 'file://', 'file:'), true);
+  assert.equal(compat('file://', 'file://', 'file:'), true);
+  assert.equal(compat('https://evil.test', 'file://', 'file:'), false);
+  assert.equal(compat('https://app.test', 'https://app.test', 'https:'), true);
+  assert.equal(compat('https://evil.test', 'https://app.test', 'https:'), false);
+});
+
 test('PREVIA_COLECOES cobre as 12 colecoes com detalhe publico', () => {
   const mapa = publico.get('PREVIA_COLECOES');
   assert.deepEqual(Object.keys(mapa).sort(), [...COLECOES_PUBLICAS].sort());

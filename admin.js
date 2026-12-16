@@ -2912,11 +2912,21 @@ function tentarPreviaNovamente() {
   abrirPrevia(ativa.colecao, ativa.id);
 }
 
+function origemPreviaCompativel(origem, origemEsperada, protocolo) {
+  const proto = typeof protocolo === 'string'
+    ? protocolo
+    : (typeof location !== 'undefined' ? location.protocol : '');
+  if (proto === 'file:') {
+    return origem === 'null' || origem === 'file://' || origem === origemEsperada;
+  }
+  return origem === origemEsperada;
+}
+
 /** Handshake: o iframe manda o nonce; so entao o payload sai do painel. */
 function tratarMensagemPrevia(evento) {
   const ativa = _previaAtiva;
   if (!ativa || !evento || !evento.data) return;
-  if (evento.origin !== location.origin) return;
+  if (!origemPreviaCompativel(evento.origin, location.origin)) return;
   if (!ativa.frame || evento.source !== ativa.frame.contentWindow) return;
 
   const dados = evento.data;
@@ -2934,7 +2944,7 @@ function tratarMensagemPrevia(evento) {
         registro: ativa.payload.registro,
         relacionados: ativa.payload.relacionados,
       },
-      location.origin,
+      location.protocol === 'file:' ? '*' : location.origin,
     );
     return;
   }

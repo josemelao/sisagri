@@ -70,7 +70,7 @@
 
 /* Fase 3 — acoes de detalhe (copiar link, ICS, toggle de PII) */
 .detail-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin: 0 48px 14px 0; }
-.detail-pii-actions { display: flex; justify-content: flex-end; margin: 8px 48px 2px 0; }
+.detail-actions--inline { margin: 8px 0 4px; }
 .detail-action-btn,
 .pii-toggle-btn {
   display: inline-flex; align-items: center; gap: 6px;

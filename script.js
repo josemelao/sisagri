@@ -105,7 +105,7 @@ function valorPiiOuTraco(tipo, valor) {
 }
 
 function piiToggleHTML() {
-  return `<div class="detail-pii-actions"><button type="button" class="pii-toggle-btn" data-acao="toggle-pii" aria-pressed="${piiRevelado ? "true" : "false"}"><i class="ph-bold ${piiRevelado ? "ph-eye-closed" : "ph-eye"}"></i> ${piiRevelado ? "Ocultar dados" : "Revelar dados"}</button></div>`;
+  return `<div class="detail-actions detail-actions--inline"><button type="button" class="pii-toggle-btn" data-acao="toggle-pii" aria-pressed="${piiRevelado ? "true" : "false"}"><i class="ph-bold ${piiRevelado ? "ph-eye-closed" : "ph-eye"}"></i> ${piiRevelado ? "Ocultar dados" : "Revelar dados"}</button></div>`;
 }
 
 function atualizarBotoesPii() {
@@ -886,10 +886,26 @@ const PREVIA_OVERLAYS = {
 const MODO_PREVIA = typeof location !== "undefined"
   && new URLSearchParams(location.search || "").get("previa") === "1";
 
+function origemPostMessagePrevia() {
+  return typeof location !== "undefined" && location.protocol === "file:"
+    ? "*"
+    : location.origin;
+}
+
+function origemPreviaCompativel(origem, origemEsperada, protocolo) {
+  const proto = typeof protocolo === "string"
+    ? protocolo
+    : (typeof location !== "undefined" ? location.protocol : "");
+  if (proto === "file:") {
+    return origem === "null" || origem === "file://" || origem === origemEsperada;
+  }
+  return origem === origemEsperada;
+}
+
 /** Valida a mensagem do painel: origem, janela pai, tipo, nonce e colecao. */
 function previaAceitaMensagem(evento, esperado = {}) {
   if (!evento || !evento.data) return false;
-  if (!esperado.origin || evento.origin !== esperado.origin) return false;
+  if (!esperado.origin || !origemPreviaCompativel(evento.origin, esperado.origin)) return false;
   if (!esperado.source || evento.source !== esperado.source) return false;
 
   const dados = evento.data;
@@ -946,6 +962,7 @@ function previaGerarNonce() {
 /** Boot curto do iframe: sem Supabase, sem rota, sem dados publicos. */
 function iniciarModoPrevia() {
   const nonce = previaGerarNonce();
+  const origemAlvoMensagem = origemPostMessagePrevia();
   const esperado = { origin: location.origin, source: window.parent, nonce };
 
   _habilitarPrevia(true);
@@ -966,7 +983,7 @@ function iniciarModoPrevia() {
           tipo: "sisagri-previa-erro",
           nonce,
           mensagem: String(mensagem || "Falha ao renderizar a prévia."),
-        }, location.origin);
+        }, origemPostMessagePrevia());
       }
     } catch {}
   };
@@ -981,12 +998,12 @@ function iniciarModoPrevia() {
     if (previaAplicarPayload(evento.data)) return;
     // O painel fica esperando; avisa para ele mostrar o estado de erro.
     if (window.parent && window.parent !== window) {
-      window.parent.postMessage({ tipo: "sisagri-previa-erro", nonce }, location.origin);
+      window.parent.postMessage({ tipo: "sisagri-previa-erro", nonce }, origemAlvoMensagem);
     }
   });
 
   if (window.parent && window.parent !== window) {
-    window.parent.postMessage({ tipo: "sisagri-previa-pronta", nonce }, location.origin);
+    window.parent.postMessage({ tipo: "sisagri-previa-pronta", nonce }, origemAlvoMensagem);
   }
 }
 
@@ -1002,7 +1019,7 @@ document.addEventListener("DOMContentLoaded", () => {
             tipo: "sisagri-previa-erro",
             nonce: "",
             mensagem: erro?.message || "Falha ao iniciar a prévia.",
-          }, location.origin);
+          }, origemPostMessagePrevia());
         }
       } catch {}
     }
@@ -4212,13 +4229,15 @@ function openDetail(overlayId, opcoes = {}) {
     overlay.dataset.deepLink = opcoes.link;
     const panel = overlay.querySelector ? overlay.querySelector(".detail-panel") : null;
     if (panel) {
-      let toolbar = panel.querySelector(".detail-actions");
+      let toolbar = panel.querySelector ? panel.querySelector(".detail-actions, .detail-pii-actions") : null;
       if (!toolbar) {
         toolbar = document.createElement("div");
         toolbar.className = "detail-actions";
         const content = panel.querySelector ? panel.querySelector('[id$="-detail-content"]') : null;
         if (content && content.parentNode === panel) panel.insertBefore(toolbar, content);
         else panel.appendChild(toolbar);
+      } else {
+        toolbar.classList.add("detail-actions--inline");
       }
       if (!toolbar.querySelector('[data-acao="copiar-link-detalhe"]')) {
         const btn = document.createElement("button");
@@ -4226,7 +4245,8 @@ function openDetail(overlayId, opcoes = {}) {
         btn.className = "detail-action-btn";
         btn.dataset.acao = "copiar-link-detalhe";
         btn.innerHTML = '<i class="ph-bold ph-clipboard-text"></i> Copiar link';
-        toolbar.appendChild(btn);
+        if (toolbar.firstChild) toolbar.insertBefore(btn, toolbar.firstChild);
+        else toolbar.appendChild(btn);
       }
     }
     const ehPrevia = typeof MODO_PREVIA !== "undefined" && MODO_PREVIA;
@@ -5822,7 +5842,7 @@ function openEvento(id) {
       <p class="detail-section-title">Descrição</p>
       <p class="detail-desc">${escapeHtml(e.desc)}</p>` : ""}
     <hr class="detail-divider">
-    <div class="detail-actions">
+    <div class="detail-actions detail-actions--inline">
       <button type="button" class="detail-action-btn" data-acao="baixar-ics-evento">
         <i class="ph-bold ph-calendar-check"></i> Adicionar ao calendário
       </button>
