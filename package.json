@@ -10,6 +10,7 @@
     "test": "node --test \"tests/unit/**/*.test.mjs\"",
     "guard": "node scripts/check-innerhtml.mjs",
     "check:repo": "node scripts/check-repo-layout.mjs",
+    "check:muse": "node scripts/check-muse-api.mjs",
     "icones": "node scripts/gerar-icones.mjs",
     "test:e2e": "playwright test",
     "visual:diff": "node scripts/visual/css-diff.mjs",
