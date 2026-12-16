@@ -91,17 +91,25 @@ test('anon nao ve CPF, telefone nem e-mail no detalhe do funcionario', async () 
   assert.doesNotMatch(html, /ana@exemplo\.test/);
 });
 
-test('staff ve CPF, telefone e e-mail no detalhe do funcionario', async () => {
+test('staff ve PII mascarada por padrao e revela pelo toggle', async () => {
   const { h, detalheFunc } = await montar();
   h.run('_acessoInterno = true;');
 
   h.get('openFuncionario')(1);
-  const html = detalheFunc.innerHTML;
-
+  let html = detalheFunc.innerHTML;
   assert.match(html, /CPF/);
+  assert.match(html, /\*\*\*\.\*\*\*\.\*\*\*-\*\*/);
+  assert.match(html, /\(\*\*\) \*\*\*\*-\*\*\*\*/);
+  assert.match(html, /\*\*\*@\*\*\*/);
+  assert.doesNotMatch(html, /111\.222\.333-44/);
+  assert.doesNotMatch(html, /ana@exemplo\.test/);
+  assert.match(html, /Revelar dados/);
+
+  h.get('alternarPii')();
+  html = detalheFunc.innerHTML;
   assert.match(html, /111\.222\.333-44/);
-  assert.match(html, /Telefone/);
   assert.match(html, /ana@exemplo\.test/);
+  assert.match(html, /Ocultar dados/);
 });
 
 test('anon nao ve chassi nem RENAVAM no detalhe do veiculo', async () => {
@@ -115,13 +123,19 @@ test('anon nao ve chassi nem RENAVAM no detalhe do veiculo', async () => {
   assert.doesNotMatch(html, /RENAVAM-SENSIVEL/);
 });
 
-test('staff ve chassi e RENAVAM no detalhe do veiculo', async () => {
+test('staff ve chassi e RENAVAM mascarados por padrao e revelados pelo toggle', async () => {
   const { h, detalheVeic } = await montar();
   h.run('_acessoInterno = true;');
 
   h.get('openVeiculo')(1);
-  const html = detalheVeic.innerHTML;
+  let html = detalheVeic.innerHTML;
+  assert.match(html, /\*{16}/);
+  assert.match(html, /\*{11}/);
+  assert.doesNotMatch(html, /CHASSI-SENSIVEL/);
+  assert.doesNotMatch(html, /RENAVAM-SENSIVEL/);
 
+  h.get('alternarPii')();
+  html = detalheVeic.innerHTML;
   assert.match(html, /CHASSI-SENSIVEL/);
   assert.match(html, /RENAVAM-SENSIVEL/);
 });
@@ -153,7 +167,7 @@ test('atualizarAuthUI mostra a sessao e libera itens internos', async () => {
   assert.equal(dashAcesso.hidden, false);
 });
 
-test('consulta ve PII, relatorios, escala e acesso rapido, mas nao ve o link admin', async () => {
+test('consulta ve PII mascarada por padrao e revela pelo toggle; relatorios/escala liberados e link admin oculto', async () => {
   const { h, detalheFunc, detalheVeic, entrar, usuario, navRel, navAdmin, dashEscala, dashAcesso } = await montar();
   h.run('_acessoLeitura = true; _acessoInterno = false; _autenticado = true; _usuarioAtual = { id: "uid-2", email: "consulta@y.test" };');
 
@@ -168,8 +182,11 @@ test('consulta ve PII, relatorios, escala e acesso rapido, mas nao ve o link adm
 
   h.get('openFuncionario')(1);
   assert.match(detalheFunc.innerHTML, /CPF/);
+  assert.doesNotMatch(detalheFunc.innerHTML, /111\.222\.333-44/);
+  assert.doesNotMatch(detalheFunc.innerHTML, /ana@exemplo\.test/);
+
+  h.get('alternarPii')();
   assert.match(detalheFunc.innerHTML, /111\.222\.333-44/);
-  assert.match(detalheFunc.innerHTML, /Telefone/);
   assert.match(detalheFunc.innerHTML, /ana@exemplo\.test/);
 
   h.get('openVeiculo')(1);

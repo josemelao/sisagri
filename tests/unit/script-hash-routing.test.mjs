@@ -32,20 +32,24 @@ function montar(hashInicial = '') {
   const paginaRelatorios = criarElemento('section');
   const main = criarElemento('main');
   main.scrollTo = () => {};
+  const elementos = {
+    'page-dashboard': paginaDashboard,
+    'page-funcionarios': paginaFuncionarios,
+    'page-manuais': paginaManuais,
+    'page-relatorios': paginaRelatorios,
+    'main-content': main,
+    sidebar: criarElemento('aside'),
+  };
+  for (const pagina of PAGINAS) {
+    if (!elementos[`page-${pagina}`]) elementos[`page-${pagina}`] = criarElemento('section');
+  }
 
   const h = carregarScripts(
     ['js/core/utils.js', 'db.js', 'script.js'],
     {
       supabase: false,
       dadosIniciais: {},
-      elementos: {
-        'page-dashboard': paginaDashboard,
-        'page-funcionarios': paginaFuncionarios,
-        'page-manuais': paginaManuais,
-        'page-relatorios': paginaRelatorios,
-        'main-content': main,
-        sidebar: criarElemento('aside'),
-      },
+      elementos,
     },
   );
 
@@ -104,6 +108,34 @@ test('paginaDoHash aceita #/pagina e #pagina e rejeita desconhecida', () => {
 
   h.window.location.hash = '';
   assert.equal(paginaDoHash(), '');
+});
+
+test('rotaDoHash reconhece links profundos de modulo, evento e aviso', () => {
+  const { h } = montar();
+  const rotaDoHash = h.get('rotaDoHash');
+  const rota = () => JSON.parse(JSON.stringify(rotaDoHash()));
+
+  h.window.location.hash = '#/funcionarios/3';
+  assert.deepEqual(rota(), { pagina: 'funcionarios', recurso: 'funcionario', id: '3' });
+  h.window.location.hash = '#/veiculos/1';
+  assert.deepEqual(rota(), { pagina: 'veiculos', recurso: 'veiculo', id: '1' });
+  h.window.location.hash = '#/agenda/evento/3';
+  assert.deepEqual(rota(), { pagina: 'agenda', recurso: 'evento', id: '3' });
+  h.window.location.hash = '#/agenda/aviso/2';
+  assert.deepEqual(rota(), { pagina: 'agenda', recurso: 'aviso', id: '2' });
+  h.window.location.hash = '#/funcionarios/abc';
+  assert.equal(rota().pagina, '');
+  h.window.location.hash = '#/agenda/outro/3';
+  assert.equal(rota().pagina, '');
+  h.window.location.hash = '#/funcionarios';
+  assert.deepEqual(rota(), { pagina: 'funcionarios', recurso: '', id: '' });
+});
+
+test('initNavigation preserva hash profundo ao abrir link direto', () => {
+  const { h, paginaFuncionarios } = montar('#/funcionarios/1');
+  h.get('initNavigation')();
+  assert.equal(paginaFuncionarios.classList.contains('active'), true);
+  assert.equal(h.window.location.hash, '#/funcionarios/1');
 });
 
 test('initNavigation abre a pagina do hash (F5 / link direto)', () => {

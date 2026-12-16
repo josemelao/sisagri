@@ -493,6 +493,7 @@ async function _resolverSessao() {
     _usuarioAtual = {
       id: sessao.session.user?.id || null,
       email: sessao.session.user?.email || '',
+      nome: _nomeMetaUsuario(sessao.session.user),
     };
     const { data: papel, error: erroRpc } = await _sb.rpc('meu_papel');
     if (geracao !== _geracaoAuth) return false;
@@ -532,8 +533,13 @@ async function _resolverSessao() {
   }
 }
 
-/** Dados basicos do usuario logado: { id, email } ou null. */
+/** Dados basicos do usuario logado: { id, email, nome } ou null. */
 let _usuarioAtual = null;
+
+function _nomeMetaUsuario(user) {
+  const meta = user?.user_metadata || {};
+  return meta.nome || meta.name || meta.full_name || '';
+}
 
 /**
  * Geracao da sessao. Cada boot/logout incrementa; cargas iniciadas na geracao
@@ -556,6 +562,7 @@ async function _resolverAcessoInterno() {
     _usuarioAtual = {
       id: sessao.session.user?.id || null,
       email: sessao.session.user?.email || '',
+      nome: _nomeMetaUsuario(sessao.session.user),
     };
     const { data: podeEditar, error: erroRpc } = await _sb.rpc('pode_editar');
     if (erroRpc) {
@@ -1519,7 +1526,7 @@ function _aplicarFallbackOfflineBoot(escopo = 'publico') {
       if (!dados || typeof dados !== 'object' || Array.isArray(dados)) {
         throw new Error('cache invalido');
       }
-      if (!_usuarioAtual) _usuarioAtual = { id: uid, email: '' };
+      if (!_usuarioAtual) _usuarioAtual = { id: uid, email: '', nome: '' };
       _db = dados;
       _migrarPublishStatusLegado(_db);
       _ensureAppConfig();
@@ -2639,6 +2646,7 @@ const DB = {
         _usuarioAtual = {
           id: data.user.id || null,
           email: data.user.email || email,
+          nome: _nomeMetaUsuario(data.user),
         };
       }
       return { ok: true };

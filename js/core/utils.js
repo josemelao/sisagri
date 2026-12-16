@@ -107,5 +107,193 @@
     return saida;
   }
 
-  global.SisUtils = { escapeHtml, escapeAttr, urlSegura, htmlComLinks };
+  /* ---------- Fase 3: mascaramento de PII ---------- */
+  function _temValorPii(valor) {
+    return valor !== null && valor !== undefined && String(valor).trim() !== '';
+  }
+
+  function mascararCpf(valor) {
+    return _temValorPii(valor) ? '***.***.***-**' : '—';
+  }
+
+  function mascararTelefone(valor) {
+    return _temValorPii(valor) ? '(**) ****-****' : '—';
+  }
+
+  function mascararEmail(valor) {
+    return _temValorPii(valor) ? '***@***' : '—';
+  }
+
+  function mascararChassi(valor) {
+    return _temValorPii(valor) ? '****************' : '—';
+  }
+
+  function mascararRenavam(valor) {
+    return _temValorPii(valor) ? '***********' : '—';
+  }
+
+  /* ---------- Fase 3: CSV (Excel pt-BR: ; + BOM + CRLF) ---------- */
+  function csvCampo(valor) {
+    if (valor === null || valor === undefined) return '';
+    const texto = String(valor);
+    return /[;"\r\n]/.test(texto) ? `"${texto.replace(/"/g, '""')}"` : texto;
+  }
+
+  function montarCSV(colunas, linhas) {
+    const cabecalho = (colunas || []).map(csvCampo).join(';');
+    const corpo = (linhas || []).map((linha) => (linha || []).map(csvCampo).join(';'));
+    return `\uFEFF${[cabecalho, ...corpo].join('\r\n')}\r\n`;
+  }
+
+  /* ---------- Fase 3: ICS RFC 5545 ---------- */
+  function _icsEscapar(valor) {
+    return String(valor ?? '')
+      .replace(/\\/g, '\\\\')
+      .replace(/\r\n|\r|\n/g, '\\n')
+      .replace(/,/g, '\\,')
+      .replace(/;/g, '\\;');
+  }
+
+  function _icsBytes(texto) {
+    if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(texto).length;
+    return unescape(encodeURIComponent(texto)).length;
+  }
+
+  function _icsDobrarLinha(linha) {
+    if (_icsBytes(linha) <= 75) return linha;
+    const partes = [];
+    let atual = '';
+    for (const caractere of linha) {
+      if (_icsBytes(atual + caractere) > 75) {
+        partes.push(atual);
+        atual = ` ${caractere}`;
+      } else {
+        atual += caractere;
+      }
+    }
+    if (atual) partes.push(atual);
+    return partes.join('\r\n');
+  }
+
+  function _icsData(valor) {
+    const texto = String(valor || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(texto)) return '';
+    const data = new Date(`${texto}T00:00:00Z`);
+    return Number.isNaN(data.getTime()) ? '' : texto;
+  }
+
+  function _icsSomarDia(dataIso, dias = 1) {
+    const [ano, mes, dia] = dataIso.split('-').map(Number);
+    const data = new Date(Date.UTC(ano, mes - 1, dia + dias));
+    return `${String(data.getUTCFullYear()).padStart(4, '0')}${String(data.getUTCMonth() + 1).padStart(2, '0')}${String(data.getUTCDate()).padStart(2, '0')}`;
+  }
+
+  function _icsCompactarData(dataIso) {
+    return dataIso.replace(/-/g, '');
+  }
+
+  function _icsHora(valor) {
+    const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(String(valor || '').trim());
+    if (!m) return '';
+    const h = Number(m[1]);
+    const min = Number(m[2]);
+    const s = Number(m[3] || 0);
+    if (h > 23 || min > 59 || s > 59) return '';
+    return `${String(h).padStart(2, '0')}${String(min).padStart(2, '0')}${String(s).padStart(2, '0')}`;
+  }
+
+  function _icsSomarHora(dataIso, horasTexto, minutosAdicionais = 60) {
+    const hh = _icsHora(horasTexto);
+    if (!hh) return null;
+    const [ano, mes, dia] = dataIso.split('-').map(Number);
+    const data = new Date(Date.UTC(
+      ano, mes - 1, dia,
+      Number(hh.slice(0, 2)), Number(hh.slice(2, 4)) + minutosAdicionais, Number(hh.slice(4, 6)),
+    ));
+    return {
+      data: `${String(data.getUTCFullYear()).padStart(4, '0')}-${String(data.getUTCMonth() + 1).padStart(2, '0')}-${String(data.getUTCDate()).padStart(2, '0')}`,
+      hora: `${String(data.getUTCHours()).padStart(2, '0')}${String(data.getUTCMinutes()).padStart(2, '0')}${String(data.getUTCSeconds()).padStart(2, '0')}`,
+    };
+  }
+
+  function _icsStampUtc(agora) {
+    const data = agora ? new Date(agora) : new Date();
+    const valida = Number.isNaN(data.getTime()) ? new Date() : data;
+    return `${valida.getUTCFullYear()}${String(valida.getUTCMonth() + 1).padStart(2, '0')}${String(valida.getUTCDate()).padStart(2, '0')}T${String(valida.getUTCHours()).padStart(2, '0')}${String(valida.getUTCMinutes()).padStart(2, '0')}${String(valida.getUTCSeconds()).padStart(2, '0')}Z`;
+  }
+
+  function gerarICS(evento, opcoes = {}) {
+    const item = evento && typeof evento === 'object' ? evento : {};
+    const dataInicio = _icsData(item.data);
+    if (!dataInicio) return '';
+    const id = item.id ?? opcoes.id ?? '0';
+    const tipo = opcoes.tipo || 'evento';
+    const uid = `sisagri-${tipo}-${id}@cidadeocidental`;
+    const horaInicio = _icsHora(item.hora);
+    const horaFim = _icsHora(item.hora_fim);
+    const dataFimInformada = _icsData(item.data_fim);
+    const linhas = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//SisAgri SMADER//PT-BR',
+      'CALSCALE:GREGORIAN',
+    ];
+
+    if (horaInicio) {
+      linhas.push(
+        'BEGIN:VTIMEZONE',
+        'TZID:America/Sao_Paulo',
+        'BEGIN:STANDARD',
+        'DTSTART:19700101T000000',
+        'TZOFFSETFROM:-0300',
+        'TZOFFSETTO:-0300',
+        'TZNAME:BRT',
+        'END:STANDARD',
+        'END:VTIMEZONE',
+      );
+    }
+
+    linhas.push('BEGIN:VEVENT', `UID:${uid}`, `DTSTAMP:${_icsStampUtc(opcoes.agora)}`);
+
+    if (horaInicio) {
+      const fim = (horaFim && dataFimInformada)
+        ? { data: dataFimInformada, hora: horaFim }
+        : (horaFim && !dataFimInformada
+          ? { data: dataInicio, hora: horaFim }
+          : _icsSomarHora(dataInicio, item.hora, 60));
+      linhas.push(
+        `DTSTART;TZID=America/Sao_Paulo:${_icsCompactarData(dataInicio)}T${horaInicio}`,
+        `DTEND;TZID=America/Sao_Paulo:${_icsCompactarData(fim.data)}T${fim.hora}`,
+      );
+    } else {
+      const dataFimBase = dataFimInformada || dataInicio;
+      linhas.push(
+        `DTSTART;VALUE=DATE:${_icsCompactarData(dataInicio)}`,
+        `DTEND;VALUE=DATE:${_icsSomarDia(dataFimBase, 1)}`,
+      );
+    }
+
+    linhas.push(`SUMMARY:${_icsEscapar(item.titulo || opcoes.titulo || 'Evento')}`);
+    if (item.local) linhas.push(`LOCATION:${_icsEscapar(item.local)}`);
+    if (item.desc || item.descricao) linhas.push(`DESCRIPTION:${_icsEscapar(item.desc || item.descricao)}`);
+    if (opcoes.url) linhas.push(`URL:${String(opcoes.url).replace(/\r|\n/g, '')}`);
+    linhas.push('END:VEVENT', 'END:VCALENDAR');
+
+    return linhas.map(_icsDobrarLinha).join('\r\n') + '\r\n';
+  }
+
+  global.SisUtils = {
+    escapeHtml,
+    escapeAttr,
+    urlSegura,
+    htmlComLinks,
+    mascararCpf,
+    mascararTelefone,
+    mascararEmail,
+    mascararChassi,
+    mascararRenavam,
+    csvCampo,
+    montarCSV,
+    gerarICS,
+  };
 })(typeof window !== 'undefined' ? window : globalThis);

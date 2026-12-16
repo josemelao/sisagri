@@ -33,6 +33,7 @@
     <span id="db-freshness-text"></span>
     <button type="button" id="db-freshness-retry" hidden>Tentar novamente</button>
   </div>
+  <div class="app-notice" id="app-notice" role="status" aria-live="polite" hidden></div>
 
   <div id="boot-screen" aria-live="polite" aria-busy="true">
     <div class="boot-box">
@@ -171,7 +172,7 @@
 
       <header class="page-header">
         <div>
-          <h1 class="page-title">Bom dia, equipe 🌿</h1>
+          <h1 class="page-title" id="saudacao-dashboard">Bom dia, equipe 🌿</h1>
           <p class="page-subtitle">Central de informações da Secretaria de Agricultura</p>
         </div>
         <div class="header-date" id="header-date"></div>
@@ -188,6 +189,7 @@
             <div class="search-bar">
               <i class="ph-bold ph-magnifying-glass search-icon"></i>
               <input type="text" id="global-search" placeholder="Buscar funcionários, manuais, processos..." autocomplete="off" />
+              <kbd class="search-kbd" aria-hidden="true">Ctrl K</kbd>
             </div>
             <div class="search-results" id="search-results"></div>
           </div>
@@ -798,6 +800,12 @@
             <button class="relatorio-toolbar-btn" id="relatorio-back-btn" type="button">
               <i class="ph-bold ph-arrow-left"></i> Voltar
             </button>
+            <button class="relatorio-toolbar-btn" id="relatorio-pii-btn" type="button" aria-pressed="false">
+              <i class="ph-bold ph-eye"></i> <span id="relatorio-pii-label">Revelar dados</span>
+            </button>
+            <button class="relatorio-toolbar-btn" id="relatorio-csv-btn" type="button">
+              <i class="ph-bold ph-download-simple"></i> Baixar CSV
+            </button>
             <button class="relatorio-toolbar-btn relatorio-toolbar-btn--primary" id="relatorio-print-btn" type="button">
               <i class="ph-bold ph-printer"></i> Imprimir
             </button>
@@ -809,6 +817,22 @@
     </section>
 
   </main>
+
+  <!-- Palette de busca global (Fase 3) -->
+  <div class="palette-overlay" id="search-palette" hidden>
+    <div class="palette-box" role="dialog" aria-modal="true" aria-label="Busca global">
+      <div class="palette-input-row">
+        <i class="ph-bold ph-magnifying-glass"></i>
+        <input id="palette-search" type="search" placeholder="Buscar em todos os módulos..."
+               autocomplete="off" aria-controls="palette-results" aria-autocomplete="list" aria-label="Busca global" />
+      </div>
+      <div class="palette-results" id="palette-results" role="listbox" aria-label="Resultados da busca"></div>
+      <div class="palette-footer">
+        <span id="palette-hint">Digite ao menos 2 caracteres</span>
+        <kbd>Esc para fechar</kbd>
+      </div>
+    </div>
+  </div>
 
   <!-- Gate de login obrigatorio (mesma sessao do admin) -->
   <div class="auth-overlay auth-gate" id="login-overlay" hidden>

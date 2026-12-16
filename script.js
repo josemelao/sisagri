@@ -78,6 +78,162 @@ function acessoInternoAtivo() {
 }
 
 /* ============================================================
+   FASE 3 — PII MASCARADA POR PADRAO + TOGGLE DE SESSAO
+   ============================================================ */
+let piiRevelado = false;
+let ultimoDetalhe = null;
+let relatorioAtivoTipo = null;
+
+function mascararPii(tipo, valor) {
+  const u = window.SisUtils || {};
+  if (tipo === "cpf" && u.mascararCpf) return u.mascararCpf(valor);
+  if (tipo === "telefone" && u.mascararTelefone) return u.mascararTelefone(valor);
+  if (tipo === "email" && u.mascararEmail) return u.mascararEmail(valor);
+  if (tipo === "chassi" && u.mascararChassi) return u.mascararChassi(valor);
+  if (tipo === "renavam" && u.mascararRenavam) return u.mascararRenavam(valor);
+  return valor ? "***" : "—";
+}
+
+function valorPii(tipo, valor) {
+  if (!acessoInternoAtivo() || valor === null || valor === undefined || String(valor).trim() === "") return null;
+  return piiRevelado ? valor : mascararPii(tipo, valor);
+}
+
+function valorPiiOuTraco(tipo, valor) {
+  if (valor === null || valor === undefined || String(valor).trim() === "") return "-";
+  return piiRevelado ? valor : mascararPii(tipo, valor);
+}
+
+function piiToggleHTML() {
+  return `<div class="detail-pii-actions"><button type="button" class="pii-toggle-btn" data-acao="toggle-pii" aria-pressed="${piiRevelado ? "true" : "false"}"><i class="ph-bold ${piiRevelado ? "ph-eye-closed" : "ph-eye"}"></i> ${piiRevelado ? "Ocultar dados" : "Revelar dados"}</button></div>`;
+}
+
+function atualizarBotoesPii() {
+  const btn = document.getElementById("relatorio-pii-btn");
+  if (btn) {
+    btn.setAttribute("aria-pressed", piiRevelado ? "true" : "false");
+    const label = document.getElementById("relatorio-pii-label");
+    if (label) label.textContent = piiRevelado ? "Ocultar dados" : "Revelar dados";
+  }
+}
+
+function alternarPii() {
+  piiRevelado = !piiRevelado;
+  atualizarBotoesPii();
+  if (ultimoDetalhe?.tipo === "funcionario") {
+    openFuncionario(ultimoDetalhe.id);
+  } else if (ultimoDetalhe?.tipo === "veiculo") {
+    openVeiculo(ultimoDetalhe.id);
+  }
+  const view = document.getElementById("relatorio-view");
+  if (relatorioAtivoTipo && view && !view.hidden) openRelatorio(relatorioAtivoTipo);
+}
+
+function resetPiiEstado() {
+  piiRevelado = false;
+  atualizarBotoesPii();
+}
+
+/* ============================================================
+   FASE 3 — SAUDACAO DINAMICA, AVISO DISCRETO E ACOES DE DETALHE
+   ============================================================ */
+function derivarNomeSaudacao(usuario) {
+  const nomeMeta = String(usuario?.nome || usuario?.name || usuario?.full_name || "").trim();
+  if (nomeMeta) return nomeMeta;
+  const email = String(usuario?.email || "").trim();
+  const base = email.includes("@") ? email.slice(0, email.indexOf("@")) : email;
+  const limpo = base.replace(/[._-]+/g, " ").trim();
+  if (!limpo) return "equipe";
+  return limpo.split(/\s+/)
+    .filter(Boolean)
+    .map(p => p.charAt(0).toUpperCase() + p.slice(1))
+    .join(" ");
+}
+
+function montarSaudacao(usuario, data = new Date()) {
+  const hora = data.getHours();
+  const periodo = hora < 12 ? "Bom dia" : hora < 18 ? "Boa tarde" : "Boa noite";
+  return `${periodo}, ${derivarNomeSaudacao(usuario)}`;
+}
+
+function atualizarSaudacao(data = new Date()) {
+  const el = document.getElementById("saudacao-dashboard");
+  if (!el) return;
+  const autenticado = typeof DB !== "undefined" && typeof DB.autenticado === "function" && DB.autenticado();
+  if (!autenticado) {
+    el.textContent = "Bom dia, equipe \ud83c\udf3f";
+    return;
+  }
+  const usuario = typeof DB.usuarioAtual === "function" ? DB.usuarioAtual() : null;
+  el.textContent = montarSaudacao(usuario, data);
+}
+
+let avisoAppTimer = null;
+function mostrarAvisoApp(texto, duracao = 2600) {
+  const el = document.getElementById("app-notice");
+  if (!el) return;
+  el.textContent = texto;
+  el.hidden = false;
+  el.classList.add("visible");
+  if (avisoAppTimer) clearTimeout(avisoAppTimer);
+  avisoAppTimer = setTimeout(() => {
+    el.hidden = true;
+    el.classList.remove("visible");
+  }, duracao);
+}
+
+function linkAbsolutoDetalhe(hash) {
+  const base = `${location.origin}${location.pathname}`;
+  return new URL(hash || "", base).href;
+}
+
+async function copiarLinkDetalhe() {
+  const overlay = document.querySelector(".detail-overlay.open");
+  const hash = overlay?.dataset?.deepLink || `#/${paginaAtiva || "dashboard"}`;
+  const url = linkAbsolutoDetalhe(hash);
+  let copiado = false;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(url);
+      copiado = true;
+    }
+  } catch {}
+  if (!copiado) {
+    try {
+      const area = document.createElement("textarea");
+      area.value = url;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      copiado = document.execCommand && document.execCommand("copy");
+      area.remove();
+    } catch {}
+  }
+  mostrarAvisoApp(copiado ? "Link copiado" : url);
+}
+
+function baixarICSEventoAtual() {
+  if (ultimoDetalhe?.tipo !== "evento") return;
+  const evento = getPublishedEventoById(ultimoDetalhe.id);
+  if (!evento || !window.SisUtils?.gerarICS) return;
+  const ics = window.SisUtils.gerarICS(evento, {
+    tipo: "evento",
+    id: evento.id,
+    url: linkAbsolutoDetalhe(`#/agenda/evento/${evento.id}`),
+  });
+  if (!ics) return;
+  const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `evento-${evento.id}.ics`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  mostrarAvisoApp("Arquivo .ics gerado");
+}
+
+/* ============================================================
    SELO DE FRESCOR / OFFLINE / PENDENCIAS (Fase 2.2)
    ============================================================ */
 function formatarHoraSeloBanco(timestamp) {
@@ -187,7 +343,10 @@ function initSeloBanco() {
   window.addEventListener("online", tentarReconectarBanco);
   window.addEventListener("focus", tentarReconectarBanco);
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") tentarReconectarBanco();
+    if (document.visibilityState === "visible") {
+      atualizarSaudacao();
+      tentarReconectarBanco();
+    }
   });
   document.getElementById("db-freshness-retry")?.addEventListener("click", tentarReconectarBanco);
   atualizarSeloBanco();
@@ -835,6 +994,7 @@ document.addEventListener("DOMContentLoaded", () => {
     initDashboardSide();
     initDashBottom();
     initSearch();
+    initPaletteBusca();
     initMobile();
     initAcessibilidade();
     initLightbox();
@@ -844,6 +1004,7 @@ document.addEventListener("DOMContentLoaded", () => {
     modulosInicializados.add("dashboard");
     setBootProgress(Math.max(bootProgressoAtual, 78), "Renderizando interface", "Montando o dashboard inicial e finalizando a experi\u00eancia.");
     await configurarEntradaAuth();
+    await abrirDeepLinkDoHash();
     return waitForInitialPaint();
   }).then(() => {
     if (bootState.screen) {
@@ -1384,24 +1545,28 @@ function initNavigation() {
   });
 
   // Roteamento por hash (T13.1): F5, link direto e voltar/avançar.
+  const rotaInicial = rotaDoHash();
   const inicial = paginaDoHash();
   if (inicial) {
     aplicarPagina(inicial, { sincronizar: false });
-    const canonico = "#/" + inicial;
-    if (location.hash !== canonico) history.replaceState(null, "", canonico);
+    if (!rotaInicial.recurso) {
+      const canonico = "#/" + inicial;
+      if (location.hash !== canonico) history.replaceState(null, "", canonico);
+    }
   } else {
     aplicarPagina("dashboard", { sincronizar: false });
     history.replaceState(null, "", "#/dashboard");
   }
 
   window.addEventListener("hashchange", () => {
-    const pagina = paginaDoHash();
-    if (!pagina) {
+    const rota = rotaDoHash();
+    if (!rota.pagina) {
       history.replaceState(null, "", "#/dashboard");
       aplicarPagina("dashboard");
       return;
     }
-    aplicarPagina(pagina);
+    aplicarPagina(rota.pagina);
+    if (rota.recurso) abrirDeepLinkRota(rota);
   });
 }
 
@@ -1409,13 +1574,80 @@ function initNavigation() {
  * Lê a página pedida no hash. Aceita "#/manuais" e "#manuais".
  * Retorna "" quando o hash está vazio ou aponta para página inexistente.
  */
+function rotaDoHash(hash = location.hash) {
+  const vazia = { pagina: "", recurso: "", id: "" };
+  const bruto = String(hash || "").replace(/^#\/?/, "").trim();
+  if (!bruto || bruto.startsWith("/")) return vazia;
+  const partes = bruto.split("/").filter(Boolean);
+  const pagina = partes[0];
+  if (!pagina) return vazia;
+  if (pagina === "relatorios" && !acessoInternoAtivo()) return vazia;
+  if (!document.getElementById("page-" + pagina)) return vazia;
+  if (partes.length === 1) return { pagina, recurso: "", id: "" };
+  if (pagina === "agenda") {
+    if (partes.length === 3 && (partes[1] === "evento" || partes[1] === "aviso") && /^\d+$/.test(partes[2])) {
+      return { pagina, recurso: partes[1], id: partes[2] };
+    }
+    return vazia;
+  }
+  const recursos = {
+    funcionarios: "funcionario",
+    manuais: "manual",
+    processos: "processo",
+    arquivos: "arquivo",
+    veiculos: "veiculo",
+    sistemas: "sistema",
+    servicos: "servico",
+  };
+  if (recursos[pagina] && partes.length === 2 && /^\d+$/.test(partes[1])) {
+    return { pagina, recurso: recursos[pagina], id: partes[1] };
+  }
+  return vazia;
+}
+
 function paginaDoHash() {
-  const bruto = String(location.hash || "").replace(/^#\/?/, "").trim();
-  if (!bruto) return "";
-  const pagina = bruto.split("/")[0];
-  // Area restrita: hash direto sem login cai no dashboard.
-  if (pagina === "relatorios" && !acessoInternoAtivo()) return "";
-  return document.getElementById("page-" + pagina) ? pagina : "";
+  return rotaDoHash().pagina;
+}
+
+const DEEP_LINK_ABRIDORES = {
+  funcionario: { colecao: "funcionarios", lista: () => funcionarios, abrir: (id) => openFuncionario(id) },
+  manual: { colecao: "manuais", lista: () => manuais, abrir: (id) => openManual(id) },
+  processo: { colecao: "processos", lista: () => processos, abrir: (id) => openProcesso(id) },
+  arquivo: { colecao: "arquivos", lista: () => arquivos, abrir: (id) => openArquivo(id) },
+  veiculo: { colecao: "veiculos", lista: () => veiculos, abrir: (id) => openVeiculo(id) },
+  sistema: { colecao: "sistemas", lista: () => sistemas, abrir: (id) => openSistema(id) },
+  servico: { colecao: "servicos", lista: () => servicos, abrir: (id) => openServico(id) },
+  evento: { colecao: "agendaEventos", lista: () => agendaEventos, abrir: (id) => openEvento(id) },
+  aviso: { colecao: "avisos", lista: () => avisos, abrir: (id) => openAviso(id) },
+};
+
+async function abrirDeepLinkRota(rota) {
+  const alvo = DEEP_LINK_ABRIDORES[rota?.recurso];
+  if (!alvo) return false;
+  try {
+    if (typeof navigator === "undefined" || navigator.onLine !== false) {
+      if (typeof DB !== "undefined" && typeof DB.refreshCollection === "function") {
+        await DB.refreshCollection(alvo.colecao);
+        carregarDados();
+      }
+    }
+  } catch {
+    carregarDados();
+  }
+  const item = findPublishedById(alvo.lista(), rota.id);
+  if (!item) {
+    mostrarAvisoApp("Registro não encontrado ou indisponível.");
+    return false;
+  }
+  alvo.abrir(item.id);
+  return true;
+}
+
+async function abrirDeepLinkDoHash() {
+  if (typeof DB !== "undefined" && typeof DB.autenticado === "function" && !DB.autenticado()) return false;
+  const rota = rotaDoHash();
+  if (!rota.recurso) return false;
+  return abrirDeepLinkRota(rota);
 }
 
 /* ============================================================
@@ -1636,7 +1868,9 @@ async function recarregarAposAuth(acao) {
     // anterior (CPF, chassi, RENAVAM) e nao deve ficar no DOM depois do logout.
     document.querySelectorAll(".detail-overlay.open").forEach((el) => el.classList.remove("open"));
     document.querySelectorAll("[id$='-detail-content']").forEach((el) => { el.innerHTML = ""; });
+    ultimoDetalhe = null;
     resetRelatoriosView();
+    resetPiiEstado();
     invalidateGlobalSearchIndex();
     atualizarAuthUI();
 
@@ -1662,6 +1896,7 @@ async function recarregarAposAuth(acao) {
     const config = MODULE_SYNC[paginaAtiva];
     if (config && typeof config.render === "function") config.render();
     await configurarEntradaAuth();
+    await abrirDeepLinkDoHash();
   } finally {
     ultimaSyncFeriasEm = 0;
     ultimaRevalidacaoAcessoEm = Date.now();
@@ -1696,6 +1931,7 @@ function atualizarAuthUI() {
   if (navAdmin) navAdmin.hidden = !administra;
   if (dashEscala) dashEscala.hidden = !interno;
   if (dashAcesso) dashAcesso.hidden = !interno;
+  atualizarSaudacao();
   atualizarSeloBanco();
 }
 
@@ -1897,23 +2133,25 @@ function openFuncionario(id) {
     : `<div class="detail-avatar-large">${escapeHtml(getInitials(f.nome))}</div>`;
   const lotacao = f.lotacao || f.setor || "";
   const interno = acessoInternoAtivo();
+  ultimoDetalhe = { tipo: "funcionario", id: Number(id), overlayId: "func-detail-overlay" };
   const camposInfo = [
     ["Matrí­cula", f.matricula],
     ["Lotação", lotacao],
     ["Vínculo", f.vinculo],
     ["Órgo", f.orgao],
     ["Data de admissão", formatDateBR(f.data_admissao)],
-    ["Telefone", interno ? f.telefone : null],
-    ["E-mail institucional", interno ? f.email : null],
-    ["CPF", interno ? f.cpf : null],
+    ["Telefone", valorPii("telefone", f.telefone)],
+    ["E-mail institucional", valorPii("email", f.email)],
+    ["CPF", valorPii("cpf", f.cpf)],
     ["Departamento", f.departamento],
-  ].filter(([, valor]) => valor);
+  ].filter(([, valor]) => valor !== null && valor !== undefined && valor !== "");
 
   document.getElementById("func-detail-content").innerHTML = `
     ${avatarHTML}
     <div class="detail-name">${escapeHtml(f.nome)}</div>
     <div class="detail-role">${escapeHtml(f.cargo)}</div>
     <span class="detail-badge">${escapeHtml(lotacao)}</span>
+    ${interno ? piiToggleHTML() : ""}
     <hr class="detail-divider">
     <p class="detail-section-title">Informações do funcionário</p>
     <div class="detail-info-grid">${camposInfo.map(([label, valor]) => `
@@ -1927,7 +2165,7 @@ function openFuncionario(id) {
     <p class="detail-desc">${escapeHtml(f.descricao || "Sem descrição cadastrada.")}</p>
   `;
 
-  openDetail("func-detail-overlay");
+  openDetail("func-detail-overlay", { link: `#/funcionarios/${encodeURIComponent(f.id)}` });
 }
 
 function applyFuncionariosSearch(query = getModuleSearchValue("funcionarios")) {
@@ -2058,8 +2296,9 @@ function openManual(id) {
   const m = getPublishedManualById(id);
   if (!m) return;
 
+  ultimoDetalhe = { tipo: "manual", id: Number(id), overlayId: "manual-detail-overlay" };
   renderManualDetail(m, "resumido");
-  openDetail("manual-detail-overlay");
+  openDetail("manual-detail-overlay", { link: `#/manuais/${encodeURIComponent(m.id)}` });
 }
 
 /** Prioriza a URL assinada da imagem do passo; cai na URL legada quando existir. */
@@ -2299,7 +2538,8 @@ function openProcesso(id) {
     <div class="timeline">${timelineHTML}</div>
   `;
 
-  openDetail("processo-detail-overlay");
+  ultimoDetalhe = { tipo: "processo", id: Number(id), overlayId: "processo-detail-overlay" };
+  openDetail("processo-detail-overlay", { link: `#/processos/${encodeURIComponent(p.id)}` });
 }
 
 /** Abre painel filho de manual por cima do painel de processo */
@@ -3234,7 +3474,8 @@ function openArquivo(id) {
     ${acaoHTML}
   `;
 
-  openDetail("arquivo-detail-overlay");
+  ultimoDetalhe = { tipo: "arquivo", id: Number(id), overlayId: "arquivo-detail-overlay" };
+  openDetail("arquivo-detail-overlay", { link: `#/arquivos/${encodeURIComponent(a.id)}` });
 }
 
 
@@ -3287,6 +3528,222 @@ function initSearch() {
   document.addEventListener("click", (e) => {
     if (!input.contains(e.target) && !resultsBox.contains(e.target))
       resultsBox.classList.remove("visible");
+  });
+}
+
+/* ============================================================
+   FASE 3 — PALETTE DE BUSCA GLOBAL (Ctrl/Cmd+K e /)
+   ============================================================ */
+let paletteResultados = [];
+let paletteIndice = 0;
+let paletteFocoAnterior = null;
+let paletteIniciada = false;
+let paletteTimer = null;
+
+function atalhoPalette(evento, alvo) {
+  const tecla = String(evento?.key || "").toLowerCase();
+  if ((evento?.ctrlKey || evento?.metaKey) && !evento?.altKey && tecla === "k") {
+    return "toggle";
+  }
+  if (tecla === "/" && !evento?.ctrlKey && !evento?.metaKey && !evento?.altKey) {
+    const tag = String(alvo?.tagName || "").toUpperCase();
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || alvo?.isContentEditable) return "";
+    return "abrir";
+  }
+  return "";
+}
+
+function paletteEstaAberta() {
+  const overlay = document.getElementById("search-palette");
+  return Boolean(overlay && !overlay.hidden);
+}
+
+function _paletteNo(tag, classe, texto) {
+  const el = document.createElement(tag);
+  if (classe) el.className = classe;
+  if (texto !== undefined) el.textContent = texto;
+  return el;
+}
+
+function _paletteTextoDestacado(el, texto, query) {
+  const original = String(texto ?? "");
+  const trecho = localizarTrechoSemAcento(original, query);
+  if (!trecho) {
+    el.textContent = original;
+    return;
+  }
+  el.appendChild(document.createTextNode(original.slice(0, trecho.inicio)));
+  const mark = document.createElement("mark");
+  mark.textContent = original.slice(trecho.inicio, trecho.fim);
+  el.appendChild(mark);
+  el.appendChild(document.createTextNode(original.slice(trecho.fim)));
+}
+
+function paletteSelecionar(indice) {
+  const resultsEl = document.getElementById("palette-results");
+  const input = document.getElementById("palette-search");
+  if (!resultsEl || !input) return;
+  const opcoes = Array.from(resultsEl.querySelectorAll(".palette-item"));
+  if (!opcoes.length) return;
+  paletteIndice = Math.max(0, Math.min(opcoes.length - 1, indice));
+  opcoes.forEach((opcao, i) => {
+    const ativo = i === paletteIndice;
+    opcao.setAttribute("aria-selected", ativo ? "true" : "false");
+    opcao.classList.toggle("active", ativo);
+    if (ativo) {
+      input.setAttribute("aria-activedescendant", opcao.id);
+      if (typeof opcao.scrollIntoView === "function") opcao.scrollIntoView({ block: "nearest" });
+    }
+  });
+}
+
+function paletteExecutar(indice) {
+  const item = paletteResultados[indice];
+  if (!item) return;
+  paletteFecharPalette();
+  if (typeof item.action === "function") item.action();
+}
+
+function paletteFecharPalette() {
+  const overlay = document.getElementById("search-palette");
+  const input = document.getElementById("palette-search");
+  const resultsEl = document.getElementById("palette-results");
+  if (!overlay) return;
+  overlay.hidden = true;
+  if (input) {
+    input.value = "";
+    input.removeAttribute("aria-activedescendant");
+  }
+  if (resultsEl) resultsEl.textContent = "";
+  paletteResultados = [];
+  if (paletteTimer) {
+    clearTimeout(paletteTimer);
+    paletteTimer = null;
+  }
+  if (paletteFocoAnterior && paletteFocoAnterior.isConnected && typeof paletteFocoAnterior.focus === "function") {
+    paletteFocoAnterior.focus({ preventScroll: true });
+  }
+  paletteFocoAnterior = null;
+}
+
+function paletteRenderResultados(qBruta) {
+  const resultsEl = document.getElementById("palette-results");
+  const input = document.getElementById("palette-search");
+  const hint = document.getElementById("palette-hint");
+  if (!resultsEl || !input) return;
+  const q = String(qBruta ?? "").trim();
+  resultsEl.textContent = "";
+  paletteResultados = [];
+  paletteIndice = 0;
+  input.removeAttribute("aria-activedescendant");
+
+  if (q.length < 2) {
+    if (hint) hint.textContent = "Digite ao menos 2 caracteres";
+    resultsEl.appendChild(_paletteNo("div", "palette-empty", "Digite ao menos 2 caracteres para buscar."));
+    return;
+  }
+
+  const resultados = buildGlobalIndex(q).slice(0, 20);
+  if (!resultados.length) {
+    if (hint) hint.textContent = "Nenhum resultado";
+    resultsEl.appendChild(_paletteNo("div", "palette-empty", `Nenhum resultado para "${q}".`));
+    return;
+  }
+
+  paletteResultados = resultados;
+  if (hint) hint.textContent = `${resultados.length} resultado(s) — use ↑ ↓ e Enter`;
+  let moduloAtual = "";
+  resultados.forEach((r, i) => {
+    if (r.modulo !== moduloAtual) {
+      moduloAtual = r.modulo;
+      resultsEl.appendChild(_paletteNo("div", "palette-group-label", r.modulo));
+    }
+    const opcao = _paletteNo("div", "palette-item");
+    opcao.id = `palette-opt-${i}`;
+    opcao.setAttribute("role", "option");
+    opcao.setAttribute("data-index", String(i));
+    opcao.setAttribute("aria-selected", i === 0 ? "true" : "false");
+    const nomeEl = _paletteNo("span", "palette-item-nome");
+    _paletteTextoDestacado(nomeEl, r.itemNome, q);
+    opcao.appendChild(nomeEl);
+    if (r.contextoLabel || r.contextoValor) {
+      const ctx = _paletteNo("span", "palette-item-ctx");
+      ctx.textContent = `${r.contextoLabel ? `${r.contextoLabel}: ` : ""}${r.contextoValor || ""}`;
+      opcao.appendChild(ctx);
+    }
+    opcao.addEventListener("click", () => paletteExecutar(Number(opcao.dataset.index)));
+    resultsEl.appendChild(opcao);
+  });
+  paletteSelecionar(0);
+}
+
+function paletteAbrir() {
+  const overlay = document.getElementById("search-palette");
+  const input = document.getElementById("palette-search");
+  if (!overlay || !input) return;
+  if (!overlay.hidden) {
+    input.focus();
+    return;
+  }
+  paletteFocoAnterior = document.activeElement;
+  overlay.hidden = false;
+  input.value = "";
+  paletteRenderResultados("");
+  input.focus();
+}
+
+function initPaletteBusca() {
+  if (paletteIniciada) return;
+  paletteIniciada = true;
+  const overlay = document.getElementById("search-palette");
+  const input = document.getElementById("palette-search");
+  const resultsEl = document.getElementById("palette-results");
+  if (!overlay || !input || !resultsEl) return;
+
+  input.addEventListener("input", () => {
+    if (paletteTimer) clearTimeout(paletteTimer);
+    paletteTimer = setTimeout(() => {
+      paletteTimer = null;
+      paletteRenderResultados(input.value);
+    }, 120);
+  });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      paletteSelecionar(paletteIndice + 1);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      paletteSelecionar(paletteIndice - 1);
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      paletteExecutar(paletteIndice);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      paletteFecharPalette();
+    }
+  });
+  resultsEl.addEventListener("click", (e) => {
+    const item = e.target?.closest?.(".palette-item");
+    if (item) paletteExecutar(Number(item.dataset.index));
+  });
+  overlay.addEventListener("click", (e) => {
+    if (e.target === overlay) paletteFecharPalette();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && paletteEstaAberta()) {
+      e.preventDefault();
+      paletteFecharPalette();
+      return;
+    }
+    const acao = atalhoPalette(e, e.target);
+    if (!acao) return;
+    e.preventDefault();
+    if (acao === "toggle") {
+      if (paletteEstaAberta()) paletteFecharPalette();
+      else paletteAbrir();
+    } else if (acao === "abrir" && !paletteEstaAberta()) {
+      paletteAbrir();
+    }
   });
 }
 
@@ -3718,9 +4175,35 @@ const DETAIL_LABELS = {
   "evento-detail-overlay": "Detalhes do evento",
 };
 
-function openDetail(overlayId) {
+function openDetail(overlayId, opcoes = {}) {
   const overlay = document.getElementById(overlayId);
   if (!overlay) return;
+
+  if (opcoes.link) {
+    overlay.dataset.deepLink = opcoes.link;
+    const panel = overlay.querySelector ? overlay.querySelector(".detail-panel") : null;
+    if (panel) {
+      let toolbar = panel.querySelector(".detail-actions");
+      if (!toolbar) {
+        toolbar = document.createElement("div");
+        toolbar.className = "detail-actions";
+        const content = panel.querySelector ? panel.querySelector(":scope > div[id$='-detail-content'], :scope > div") : null;
+        if (content && content.parentNode === panel) panel.insertBefore(toolbar, content);
+        else panel.appendChild(toolbar);
+      }
+      if (!toolbar.querySelector('[data-acao="copiar-link-detalhe"]')) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "detail-action-btn";
+        btn.dataset.acao = "copiar-link-detalhe";
+        btn.innerHTML = '<i class="ph-bold ph-clipboard-text"></i> Copiar link';
+        toolbar.appendChild(btn);
+      }
+    }
+    if (typeof history !== "undefined" && history.replaceState && location.hash !== opcoes.link) {
+      history.replaceState(null, "", opcoes.link);
+    }
+  }
 
   const ativo = document.activeElement;
   if (ativo && ativo !== document.body && !overlay.contains(ativo)) {
@@ -3840,6 +4323,10 @@ function closeDetail(overlayId) {
       returnFocus.focus({ preventScroll: true });
     }
     DETAIL_FOCUS_RETURN.delete(overlay);
+    if (ultimoDetalhe?.overlayId === overlayId) ultimoDetalhe = null;
+    if (typeof rotaDoHash === "function" && rotaDoHash().recurso && typeof history !== "undefined" && history.replaceState) {
+      history.replaceState(null, "", "#/" + (paginaAtiva || "dashboard"));
+    }
 
     requestAnimationFrame(() => {
       overlay.classList.remove("open", "is-closing");
@@ -4050,7 +4537,7 @@ function openInfoCard({ overlayId, contentId, item, badgeLabel }) {
     <hr class="detail-divider">
     <div class="detail-info-grid">${camposGridHTML(item.campos)}</div>
   `;
-  openDetail(overlayId);
+  openDetail(overlayId, { link: "#/informacoes" });
 }
 
 /* ---------- SEÇÃO 1 — Secretaria ---------- */
@@ -4215,8 +4702,9 @@ function openVeiculo(id) {
   if (!v) return;
 
   const interno = acessoInternoAtivo();
-  const chassiVisivel = interno ? v.chassi : "";
-  const renavamVisivel = interno ? v.renavam : "";
+  ultimoDetalhe = { tipo: "veiculo", id: Number(id), overlayId: "veiculo-detail-overlay" };
+  const chassiVisivel = interno ? (piiRevelado ? v.chassi : mascararPii("chassi", v.chassi)) : "";
+  const renavamVisivel = interno ? (piiRevelado ? v.renavam : mascararPii("renavam", v.renavam)) : "";
 
   const situacaoStyle = v.situacao === "Em operação"
     ? "background:#e6f4ea;color:#2d6a4f"
@@ -4276,6 +4764,7 @@ function openVeiculo(id) {
     <div class="detail-name">${escapeHtml(v.nome)}</div>
     <div class="detail-role">${escapeHtml(v.marca)} ${escapeHtml(v.modelo)} · ${escapeHtml(v.ano)}</div>
     <span class="detail-badge" style="${situacaoStyle}">${escapeHtml(v.situacao)}</span>
+    ${interno ? piiToggleHTML() : ""}
     <hr class="detail-divider">
     <p class="detail-section-title">Identificação do veículo</p>
     <div class="detail-info-grid">
@@ -4308,7 +4797,7 @@ function openVeiculo(id) {
       if (label.includes("Chassi") || label.includes("RENAVAM")) item.remove();
     });
   }
-  openDetail("veiculo-detail-overlay");
+  openDetail("veiculo-detail-overlay", { link: `#/veiculos/${encodeURIComponent(v.id)}` });
 }
 
 
@@ -4443,7 +4932,8 @@ function openSistema(id) {
     ${linksSection}
   `;
 
-  openDetail("sistema-detail-overlay");
+  ultimoDetalhe = { tipo: "sistema", id: Number(id), overlayId: "sistema-detail-overlay" };
+  openDetail("sistema-detail-overlay", { link: `#/sistemas/${encodeURIComponent(s.id)}` });
 }
 
 /** Abre painel filho (manual ou processo) dentro do detail do sistema */
@@ -4709,7 +5199,8 @@ function openServico(id) {
     </div>
   `;
 
-  openDetail("servico-detail-overlay");
+  ultimoDetalhe = { tipo: "servico", id: Number(id), overlayId: "servico-detail-overlay" };
+  openDetail("servico-detail-overlay", { link: `#/servicos/${encodeURIComponent(s.id)}` });
 }
 
 function openServicoFilho(tipo, id) {
@@ -5142,7 +5633,8 @@ function openAviso(id) {
       <p class="detail-desc">${escapeHtml(a.desc)}</p>` : ""}
   `;
 
-  openDetail("aviso-detail-overlay");
+  ultimoDetalhe = { tipo: "aviso", id: Number(id), overlayId: "aviso-detail-overlay" };
+  openDetail("aviso-detail-overlay", { link: `#/agenda/aviso/${encodeURIComponent(a.id)}` });
 }
 
 function renderAgendaEventos(lista) {
@@ -5293,8 +5785,15 @@ function openEvento(id) {
       <hr class="detail-divider">
       <p class="detail-section-title">Descrição</p>
       <p class="detail-desc">${escapeHtml(e.desc)}</p>` : ""}
+    <hr class="detail-divider">
+    <div class="detail-actions">
+      <button type="button" class="detail-action-btn" data-acao="baixar-ics-evento">
+        <i class="ph-bold ph-calendar-check"></i> Adicionar ao calendário
+      </button>
+    </div>
   `;
-  openDetail("evento-detail-overlay");
+  ultimoDetalhe = { tipo: "evento", id: Number(id), overlayId: "evento-detail-overlay" };
+  openDetail("evento-detail-overlay", { link: `#/agenda/evento/${encodeURIComponent(e.id)}` });
 }
 
 function initRelatorios() {
@@ -5305,6 +5804,8 @@ function initRelatorios() {
   const grid = document.getElementById("relatorios-grid");
   const backBtn = document.getElementById("relatorio-back-btn");
   const printBtn = document.getElementById("relatorio-print-btn");
+  const piiBtn = document.getElementById("relatorio-pii-btn");
+  const csvBtn = document.getElementById("relatorio-csv-btn");
 
   if (grid) {
     grid.querySelectorAll("[data-relatorio]").forEach(btn => {
@@ -5314,6 +5815,14 @@ function initRelatorios() {
 
   if (backBtn) {
     backBtn.addEventListener("click", resetRelatoriosView);
+  }
+
+  if (piiBtn) {
+    piiBtn.addEventListener("click", alternarPii);
+  }
+
+  if (csvBtn) {
+    csvBtn.addEventListener("click", baixarCSVRelatorio);
   }
 
   if (printBtn) {
@@ -5328,6 +5837,8 @@ function resetRelatoriosView() {
   if (grid) grid.hidden = false;
   if (view) view.hidden = true;
   if (area) area.innerHTML = "";
+  relatorioAtivoTipo = null;
+  resetPiiEstado();
 }
 
 function openRelatorio(tipo) {
@@ -5355,6 +5866,8 @@ function openRelatorio(tipo) {
   const renderer = renderers[tipo];
   if (!renderer) return;
 
+  relatorioAtivoTipo = tipo;
+  atualizarBotoesPii();
   area.innerHTML = renderer();
   grid.hidden = true;
   view.hidden = false;
@@ -5439,7 +5952,7 @@ function relatorioBlocosHTML(blocos) {
   `;
 }
 
-function renderRelatorioFuncionarios() {
+function dadosRelatorioFuncionarios() {
   const interno = acessoInternoAtivo();
   const colunas = ["Nome", "Matr\u00edcula", "Cargo", "Data de admiss\u00e3o"];
   if (interno) colunas.push("Telefone", "E-mail", "CPF");
@@ -5452,11 +5965,21 @@ function renderRelatorioFuncionarios() {
       f.cargo || "-",
       formatDateBR(f.data_admissao),
     ];
-    if (interno) linha.push(f.telefone || "-", f.email || "-", f.cpf || "-");
+    if (interno) {
+      linha.push(
+        valorPiiOuTraco("telefone", f.telefone),
+        valorPiiOuTraco("email", f.email),
+        valorPiiOuTraco("cpf", f.cpf),
+      );
+    }
     linha.push(f.departamento || "-");
     return linha;
   });
+  return { colunas, linhas };
+}
 
+function renderRelatorioFuncionarios() {
+  const { colunas, linhas } = dadosRelatorioFuncionarios();
   return relatorioLayoutHTML({
     titulo: "Rela\u00e7\u00e3o de Funcion\u00e1rios",
     descricao: "Listagem textual completa dos funcion\u00e1rios cadastrados.",
@@ -5597,37 +6120,114 @@ function buildRelatorioAgendaRows(listaEventos) {
   ]);
 }
 
-function renderRelatorioAgenda() {
+function dadosRelatorioAgenda(historico = false) {
   const eventos = [...agendaEventos]
-    .filter(evento => !getEventoTiming(evento).encerrado)
-    .sort((a, b) => getEventoTiming(a).sortDate - getEventoTiming(b).sortDate);
-
+    .filter(evento => getEventoTiming(evento).encerrado === historico)
+    .sort((a, b) => historico
+      ? getEventoTiming(b).sortDate - getEventoTiming(a).sortDate
+      : getEventoTiming(a).sortDate - getEventoTiming(b).sortDate);
   const colunas = ["T\u00edtulo", "Tipo", "Data inicial", "Data final", "Hora inicial", "Hora final", "Local", "Status", "Descri\u00e7\u00e3o"];
+  return { colunas, linhas: buildRelatorioAgendaRows(eventos), total: eventos.length };
+}
 
+function renderRelatorioAgenda() {
+  const { colunas, linhas, total } = dadosRelatorioAgenda(false);
   return relatorioLayoutHTML({
     titulo: "Agenda",
     descricao: "Eventos em andamento e eventos futuros, ordenados do mais pr\u00f3ximo para o mais distante.",
-    total: eventos.length,
-    conteudo: relatorioTabelaHTML(colunas, buildRelatorioAgendaRows(eventos), "relatorio-table--agenda"),
+    total,
+    conteudo: relatorioTabelaHTML(colunas, linhas, "relatorio-table--agenda"),
   });
 }
 
 function renderRelatorioHistoricoAgenda() {
-  const eventos = [...agendaEventos]
-    .filter(evento => getEventoTiming(evento).encerrado)
-    .sort((a, b) => getEventoTiming(b).sortDate - getEventoTiming(a).sortDate);
-
-  const colunas = ["T\u00edtulo", "Tipo", "Data inicial", "Data final", "Hora inicial", "Hora final", "Local", "Status", "Descri\u00e7\u00e3o"];
-
+  const { colunas, linhas, total } = dadosRelatorioAgenda(true);
   return relatorioLayoutHTML({
     titulo: "Hist\u00f3rico de Agenda",
     descricao: "Eventos encerrados, ordenados do mais recente para o mais antigo.",
-    total: eventos.length,
-    conteudo: relatorioTabelaHTML(colunas, buildRelatorioAgendaRows(eventos), "relatorio-table--agenda"),
+    total,
+    conteudo: relatorioTabelaHTML(colunas, linhas, "relatorio-table--agenda"),
   });
 }
 
-function renderRelatorioVeiculos() {
+function nomeArquivoCSVRelatorio(tipo) {
+  const data = new Date().toISOString().slice(0, 10);
+  return `relatorio-${tipo}-${data}.csv`;
+}
+
+function montarCSVRelatorio(tipo) {
+  const u = window.SisUtils;
+  if (!u || typeof u.montarCSV !== "function") return "";
+  if (tipo === "funcionarios") {
+    const d = dadosRelatorioFuncionarios();
+    return u.montarCSV(d.colunas, d.linhas);
+  }
+  if (tipo === "veiculos") {
+    const d = dadosRelatorioVeiculos();
+    return u.montarCSV(d.colunas, d.linhas);
+  }
+  if (tipo === "agenda") {
+    const d = dadosRelatorioAgenda(false);
+    return u.montarCSV(d.colunas, d.linhas);
+  }
+  if (tipo === "historico-agenda") {
+    const d = dadosRelatorioAgenda(true);
+    return u.montarCSV(d.colunas, d.linhas);
+  }
+  if (tipo === "ferias") {
+    const d = dadosRelatorioFerias();
+    return u.montarCSV(d.colunas, d.linhas);
+  }
+
+  const linhasBlocos = [];
+  const addBloco = (titulo, campos, subtitulo = "") => {
+    if (subtitulo) linhasBlocos.push([titulo, "Subt\u00edtulo", subtitulo]);
+    (campos || []).forEach(campo => {
+      linhasBlocos.push([titulo, campo.label || "Campo", relatorioValorImpresso(campo.valor || "-")]);
+    });
+  };
+  if (tipo === "secretaria" || tipo === "municipio" || tipo === "orgaos") {
+    const lista = tipo === "secretaria" ? infoJuridico : tipo === "municipio" ? infoMunicipio : infoOrgaos;
+    lista.forEach(item => {
+      const subtitulo = item.nome_completo || item.badge || item.tag || "";
+      const campos = [
+        ...(item.atribuicao ? [{ label: "Atribui\u00e7\u00e3o", valor: item.atribuicao }] : []),
+        ...((item.campos || []).map(c => ({ label: c?.label || "Campo", valor: c?.valor || "-" }))),
+      ];
+      addBloco(item.titulo || "Bloco", campos, subtitulo);
+    });
+    return u.montarCSV(["Bloco", "Campo", "Valor"], linhasBlocos);
+  }
+  if (tipo === "servicos") {
+    servicos.forEach(servico => {
+      const campos = [
+        { label: "Categoria", valor: servico.categoria || "-" },
+        { label: "P\u00fablico-alvo", valor: servico.publico || "-" },
+        { label: "Como solicitar", valor: servico.como_solicitar || "-" },
+        { label: "Prazo", valor: servico.prazo || "-" },
+        { label: "Descri\u00e7\u00e3o", valor: servico.descricao || "-" },
+        ...(servico.obs ? [{ label: "Observa\u00e7\u00f5es", valor: servico.obs }] : []),
+      ];
+      addBloco(servico.nome || "Servi\u00e7o", campos, servico.categoria || "");
+    });
+    return u.montarCSV(["Bloco", "Campo", "Valor"], linhasBlocos);
+  }
+  return "";
+}
+
+function baixarCSVRelatorio() {
+  if (!relatorioAtivoTipo) return;
+  const conteudo = montarCSVRelatorio(relatorioAtivoTipo);
+  if (!conteudo) return;
+  const blob = new Blob([conteudo], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = nomeArquivoCSVRelatorio(relatorioAtivoTipo);
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function dadosRelatorioVeiculos() {
   const interno = acessoInternoAtivo();
   const colunas = ["Nome", "Tipo", "Marca", "Modelo", "Ano", "Placa", "Patrim\u00f4nio"];
   if (interno) colunas.push("N\u00ba S\u00e9rie/Chassi", "RENAVAM");
@@ -5651,11 +6251,17 @@ function renderRelatorioVeiculos() {
       v.placa || "-",
       v.patrimonio || "-",
     ];
-    if (interno) linha.push(v.chassi || "-", v.renavam || "-");
+    if (interno) {
+      linha.push(valorPiiOuTraco("chassi", v.chassi), valorPiiOuTraco("renavam", v.renavam));
+    }
     linha.push(v.combustivel || "-", motoristasPublicados || v.motorista || "-");
     return linha;
   });
+  return { colunas, linhas };
+}
 
+function renderRelatorioVeiculos() {
+  const { colunas, linhas } = dadosRelatorioVeiculos();
   return relatorioLayoutHTML({
     titulo: "Rela\u00e7\u00e3o de Ve\u00edculos",
     descricao: "Listagem da frota e dos principais dados patrimoniais cadastrados.",
@@ -5664,7 +6270,7 @@ function renderRelatorioVeiculos() {
   });
 }
 
-function renderRelatorioFerias() {
+function dadosRelatorioFerias() {
   const colunas = ["Funcion\u00e1rio", "Cargo", "In\u00edcio", "Fim", "Status"];
   const linhas = escalaFerias
     .filter(f => !f.funcionario_id || getPublishedFuncionarioById(f.funcionario_id))
@@ -5675,7 +6281,11 @@ function renderRelatorioFerias() {
       formatDateBR(f.periodo_fim),
       getFeriasStatus(f.periodo_inicio, f.periodo_fim),
     ]);
+  return { colunas, linhas };
+}
 
+function renderRelatorioFerias() {
+  const { colunas, linhas } = dadosRelatorioFerias();
   return relatorioLayoutHTML({
     titulo: "Escala de F\u00e9rias",
     descricao: "Rela\u00e7\u00e3o dos per\u00edodos de f\u00e9rias cadastrados com status calculado automaticamente.",
@@ -5928,6 +6538,9 @@ const ACOES_CLIQUE = {
   "arquivos-pagina": (el) => goToArquivosPage(Number(el.dataset.pagina)),
   "limpar-filtros": () => limparFiltros(),
   "toggle-historico": () => toggleHistorico(),
+  "toggle-pii": () => alternarPii(),
+  "copiar-link-detalhe": () => copiarLinkDetalhe(),
+  "baixar-ics-evento": () => baixarICSEventoAtual(),
   "ignorar": () => {},
 };
 

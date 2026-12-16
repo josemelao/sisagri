@@ -68,6 +68,20 @@
 
 .detail-close:hover { background: var(--border); }
 
+/* Fase 3 — acoes de detalhe (copiar link, ICS, toggle de PII) */
+.detail-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
+.detail-action-btn,
+.pii-toggle-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 10px; border-radius: 999px;
+  border: 1px solid var(--border, #d8e2d8);
+  background: var(--surface, #fff); color: var(--text-secondary, #4a5a4e);
+  font: inherit; font-size: 0.76rem; cursor: pointer;
+}
+.detail-action-btn:hover,
+.pii-toggle-btn:hover { border-color: var(--primary, #2d6a4f); color: var(--primary, #2d6a4f); }
+.detail-pii-actions { margin: 8px 0 2px; }
+
 /* Conteúdo do detalhe */
 .detail-avatar-large {
   width: 70px; height: 70px;

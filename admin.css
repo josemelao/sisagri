@@ -538,6 +538,17 @@
     }
     .overview-num { font-family: var(--font-serif); font-size: 2rem; color: var(--accent); line-height: 1; }
     .overview-label { font-size: 0.75rem; color: var(--text-secondary); margin-top: 4px; }
+    .overview-grid--hoje { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+    .hoje-card { display: flex; flex-direction: column; gap: 10px; }
+    .hoje-card-title { font-size: 0.98rem; color: var(--text-primary); margin: 0; }
+    .hoje-card-sub { font-size: 0.75rem; color: var(--text-muted); margin: 2px 0 0; }
+    .hoje-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .hoje-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+    .hoje-list-item { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+    .hoje-list-item:last-child { border-bottom: none; }
+    .hoje-item-titulo { font-size: 0.82rem; font-weight: 600; color: var(--text-primary); }
+    .hoje-item-meta { font-size: 0.74rem; color: var(--text-muted); }
+    .hoje-empty, .hoje-more { font-size: 0.78rem; color: var(--text-muted); margin: 0; }
 
     .actions-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 20px; }
     .actions-bar .search-input {
