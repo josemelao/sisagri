@@ -110,9 +110,12 @@ no repositório privado de operação (`docs/qualidade/linha-de-base-lint.md`).
   grava PII (`cpf`, `matricula`, `chassi`, `renavam`). A escala de férias não
   entra no fallback: é staff-only.
 - O index e o admin exigem login: sem sessão, o visitante vê apenas o gate de
-  acesso, sem sidebar nem conteúdo. O papel `consulta` lê somente conteúdo
-  publicado e sem PII; `servidor` lê tudo e edita; `admin` também exclui e
-  acessa Configurações/Usuários. A sessão é a mesma do painel admin
+  acesso, sem sidebar nem conteúdo. O papel `consulta` lê todo o conteúdo
+  publicado no index (inclusive férias publicadas, relatórios e CSV), somente
+  leitura e sem painel admin; `servidor` lê tudo e edita; `admin` também exclui
+  e acessa Configurações/Usuários. PII (CPF, telefone, e-mail, chassi, RENAVAM
+  etc.) aparece mascarada por padrão, com toggle “Revelar dados” na sessão para
+  todos os papéis logados. A sessão é a mesma do painel admin
   (`dbInit({ escopo: 'publico' })`). MFA TOTP é exigido do admin; a inatividade
   é configurável em 30/60/360 minutos.
 - A migration `0015_colunas_publicas.sql` revoga o SELECT de tabela do `anon`
