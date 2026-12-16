@@ -322,7 +322,7 @@ const EXPORT_SNAPSHOT_COLECOES = [
   },
   {
     chave: 'arquivos',
-    colunas: ['id', 'nome', 'tipo', 'tags', 'arquivo_nome', 'storage_bucket', 'storage_path'],
+    colunas: ['id', 'nome', 'tipo', 'tags', 'arquivo_nome', 'storage_bucket', 'storage_path', 'permitir_preview_office'],
   },
   {
     chave: 'veiculos',
@@ -739,6 +739,7 @@ function _normalizarCamposSupabase(colecao, row) {
         arquivo_nome: row.arquivo_nome || '',
         storage_path: row.storage_path || '',
         storage_bucket: row.storage_bucket || STORAGE_CONFIG.ARQUIVOS_BUCKET,
+        permitir_preview_office: row.permitir_preview_office === true,
       };
     case 'manuais':
       return {
@@ -915,6 +916,7 @@ function _toSupabasePayload(colecao, registro) {
         arquivo_nome: registro.arquivo_nome || null,
         storage_path: registro.storage_path || null,
         storage_bucket: registro.storage_bucket || null,
+        permitir_preview_office: registro.permitir_preview_office === true,
         publish_status: _normalizePublishStatus(registro.publish_status),
       };
     case 'manuais':
@@ -945,7 +947,7 @@ function _toSupabasePayload(colecao, registro) {
 /** Colunas do SELECT conforme o perfil. `arquivos` mantem a lista historica. */
 function _colunasDaColecao(colecao, interno) {
   if (colecao === 'arquivos') {
-    return 'id,nome,tipo,tags,url,arquivo_nome,storage_path,storage_bucket,publish_status'
+    return 'id,nome,tipo,tags,url,arquivo_nome,storage_path,storage_bucket,permitir_preview_office,publish_status'
       + (interno ? ',updated_at' : '');
   }
   if (interno) return '*';

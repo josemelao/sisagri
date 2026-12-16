@@ -3785,6 +3785,14 @@ function formArquivo(a = {}) {
           <input id="a-url" value="${escHtml(urlAtual)}" placeholder="https://drive.google.com/..." />
           <span class="form-hint">Se um arquivo foi carregado acima, o link externo é ignorado.</span>
         </div>
+
+        <div class="form-group full">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+            <input type="checkbox" id="a-permitir-preview-office" ${a.permitir_preview_office === true ? 'checked' : ''} />
+            <span>Permitir pré-visualização Office Online</span>
+          </label>
+          <span class="form-hint">Documentos DOC/DOCX/XLS/XLSX/PPT/PPTX serão enviados ao Microsoft Office Online para exibir a prévia. Marque somente modelos/templates ou arquivos públicos/seguros de compartilhar com terceiros.</span>
+        </div>
       </div>`, 'Envie um arquivo ou informe um link')}
 
     ${secaoV2('Organização', `
@@ -3885,6 +3893,7 @@ async function salvarArquivo(id) {
     arquivo_nome:  finalArquivoNome,
     storage_path:  finalStoragePath,
     storage_bucket: finalStorageBucket,
+    permitir_preview_office: document.getElementById('a-permitir-preview-office')?.checked === true,
     publish_status: getModalPublishStatus(),
   };
 

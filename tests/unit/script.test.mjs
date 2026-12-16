@@ -232,6 +232,59 @@ test('getArquivoPreviewHTML: upload novo sem url usa url_assinada', () => {
   assert.doesNotMatch(html, /object\/public/);
 });
 
+test('getArquivoPreviewHTML: Office sem permitir_preview_office nao renderiza preview', () => {
+  const h = carregarApp();
+  const semFlag = h.get('getArquivoPreviewHTML')({
+    nome: 'Modelo',
+    tipo: 'DOCX',
+    arquivo_nome: 'modelo.docx',
+    url: 'https://signed.example/token/modelo.docx',
+  });
+  const flagFalse = h.get('getArquivoPreviewHTML')({
+    nome: 'Modelo',
+    tipo: 'DOCX',
+    arquivo_nome: 'modelo.docx',
+    permitir_preview_office: false,
+    url: 'https://signed.example/token/modelo.docx',
+  });
+
+  assert.equal(semFlag, '');
+  assert.equal(flagFalse, '');
+});
+
+test('getArquivoPreviewHTML: Office com permitir_preview_office true usa Office Online', () => {
+  const h = carregarApp();
+  const html = h.get('getArquivoPreviewHTML')({
+    nome: 'Modelo',
+    tipo: 'DOCX',
+    arquivo_nome: 'modelo.docx',
+    permitir_preview_office: true,
+    url_assinada: 'https://signed.example/token/modelo.docx',
+  });
+
+  assert.match(html, /view\.officeapps\.live\.com\/op\/embed\.aspx\?src=/);
+  assert.match(html, /signed\.example/);
+});
+
+test('getArquivoPreviewHTML: PDF e imagem seguem com preview mesmo sem flag Office', () => {
+  const h = carregarApp();
+  const pdf = h.get('getArquivoPreviewHTML')({
+    nome: 'Manual',
+    tipo: 'PDF',
+    url_assinada: 'https://signed.example/token/manual.pdf',
+  });
+  const img = h.get('getArquivoPreviewHTML')({
+    nome: 'Foto',
+    tipo: 'JPG',
+    url_assinada: 'https://signed.example/token/foto.jpg',
+  });
+
+  assert.match(pdf, /<iframe/);
+  assert.match(pdf, /signed\.example/);
+  assert.match(img, /<img/);
+  assert.match(img, /signed\.example/);
+});
+
 /* ==========================================================================
    Imagens de manual com URL assinada (Bloco 3c/13)
    ========================================================================== */

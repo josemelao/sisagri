@@ -267,10 +267,17 @@ test('_normalizeSupabaseRow: nao gera mais URL publica a partir do path', () => 
     id: 1,
     storage_path: 'arquivos/x.pdf',
     storage_bucket: 'arquivos-smader',
+    permitir_preview_office: true,
+  });
+  const arqSemFlag = h.get('_normalizeSupabaseRow')('arquivos', {
+    id: 2,
+    storage_path: 'arquivos/y.docx',
   });
 
   assert.equal(func.foto, '');
   assert.equal(arq.url, '');
+  assert.equal(arq.permitir_preview_office, true);
+  assert.equal(arqSemFlag.permitir_preview_office, false);
 });
 
 test('DB.resolveStorageUrls + DB.get: injeta foto_url sem persistir', async () => {

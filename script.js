@@ -483,6 +483,9 @@ function getArquivoPreviewHTML(a) {
   if (!url) return '';
 
   const tipo = _detectarTipoPreview(a);
+  // Preview Office envia o arquivo ao Microsoft Office Online; so e exibido
+  // quando o admin marca explicitamente o arquivo como seguro para isso.
+  if (tipo === 'office' && a.permitir_preview_office !== true) return '';
 
   if (tipo === 'imagem') {
     return `

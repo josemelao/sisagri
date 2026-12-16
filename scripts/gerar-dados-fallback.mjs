@@ -61,7 +61,7 @@ const COLECOES = [
     tabela: 'arquivos',
     colunas: [
       'id', 'nome', 'tipo', 'tags', 'arquivo_nome', 'storage_bucket',
-      'storage_path',
+      'storage_path', 'permitir_preview_office',
     ],
   },
   {

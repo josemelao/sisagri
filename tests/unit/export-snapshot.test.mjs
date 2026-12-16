@@ -66,6 +66,7 @@ const DADOS = {
       arquivo_nome: 'modelo.docx',
       storage_path: 'arquivos/modelo.docx',
       storage_bucket: 'arquivos-smader',
+      permitir_preview_office: true,
       arquivo_data: 'data:application/msword;base64,BBBB',
       url: 'https://exemplo.supabase.co/storage/v1/object/sign/arquivos-smader/x?token=SEGREDO',
       publish_status: 'published',
@@ -134,6 +135,7 @@ test('snapshot publico exclui PII, rascunho, escala, config e URLs assinadas', a
   assert.equal(snapshot.manuais[0].passos[0].imagem_storage_path, 'manuais/1.png');
   assert.equal(snapshot.manuais[0].documentos[0].arquivo_data, undefined);
   assert.equal(snapshot.arquivos[0].storage_path, 'arquivos/modelo.docx');
+  assert.equal(snapshot.arquivos[0].permitir_preview_office, true);
   assert.equal(snapshot.sistemas[0].url, 'https://caf.mda.gov.br/');
 });
 

@@ -81,6 +81,7 @@ function camposArquivo() {
     'a-remover-arquivo': criarElemento('input'),
     'a-url': criarElemento('input'),
     'a-tipo': criarElemento('input'),
+    'a-permitir-preview-office': criarElemento('input'),
   };
 }
 
@@ -107,6 +108,38 @@ test('salvarArquivo: botao mostra "Enviando arquivo..." e depois "Salvando..."',
   assert.match(log[0], /Enviando arquivo/);
   assert.doesNotMatch(log[0], /Salvando/);
   assert.match(log[1], /Salvando/);
+});
+
+test('salvarArquivo: envia permitir_preview_office do checkbox', async () => {
+  const campos = camposArquivo();
+  campos['a-nome'].value = 'Modelo Office';
+  campos['a-permitir-preview-office'].checked = true;
+  const { h } = montarAmbiente(campos);
+
+  h.run(`
+    window.__dados = null;
+    DB.save = async (colecao, id, dados) => { window.__dados = dados; return { id: 7 }; };
+  `);
+
+  await h.get('salvarArquivo')(0);
+
+  assert.equal(h.window.__dados.permitir_preview_office, true);
+});
+
+test('salvarArquivo: checkbox desmarcado envia permitir_preview_office false', async () => {
+  const campos = camposArquivo();
+  campos['a-nome'].value = 'Modelo Office';
+  campos['a-permitir-preview-office'].checked = false;
+  const { h } = montarAmbiente(campos);
+
+  h.run(`
+    window.__dados = null;
+    DB.save = async (colecao, id, dados) => { window.__dados = dados; return { id: 7 }; };
+  `);
+
+  await h.get('salvarArquivo')(0);
+
+  assert.equal(h.window.__dados.permitir_preview_office, false);
 });
 
 test('salvarArquivo: falha no upload restaura o botao, avisa no rodape e nao salva', async () => {
