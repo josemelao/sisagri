@@ -492,6 +492,55 @@
     return `${texto.slice(0, 1499).trimEnd()}…`;
   }
 
+  /* ---------- Seguranca: bloqueio de exibicao em iframe (clickjacking) ---------- */
+  function deveBloquearIframe(topRef, selfRef, search) {
+    if (!topRef || topRef === selfRef) return false;
+    try {
+      if (new URLSearchParams(search || '').get('previa') === '1') return false;
+    } catch {
+      // sem URLSearchParams: mantem bloqueio
+    }
+    return true;
+  }
+
+  function _aplicarBloqueioIframe() {
+    if (typeof document === 'undefined' || !document.documentElement) return;
+    document.documentElement.classList.add('sis-framed');
+    const style = document.createElement('style');
+    style.textContent = [
+      'html.sis-framed body{display:none!important}',
+      'html.sis-framed::after{content:"Esta página não pode ser exibida dentro de outra página. Abra o SisAgri diretamente no endereço dele.";',
+      'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;',
+      'background:#f5f4ef;color:#1f2933;font:600 16px/1.5 system-ui,sans-serif;text-align:center;z-index:2147483647}',
+    ].join('');
+    if (document.head) document.head.appendChild(style);
+    try {
+      if (window.top) window.top.location = window.self.location.href;
+    } catch {
+      // navegacao do topo bloqueada por origem diferente: mantem o aviso
+    }
+    const montarAviso = () => {
+      if (!document.body) return;
+      const aviso = document.createElement('div');
+      aviso.setAttribute('role', 'alert');
+      aviso.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;background:#f5f4ef;color:#1f2933;font:600 16px/1.5 system-ui,sans-serif;text-align:center;z-index:2147483647';
+      aviso.textContent = 'Esta página não pode ser exibida dentro de outra página. Abra o SisAgri diretamente no endereço dele.';
+      document.body.replaceChildren(aviso);
+    };
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', montarAviso, { once: true });
+    } else {
+      montarAviso();
+    }
+  }
+
+  if (
+    typeof window !== 'undefined'
+    && deveBloquearIframe(window.top, window.self, typeof location !== 'undefined' ? location.search : '')
+  ) {
+    _aplicarBloqueioIframe();
+  }
+
   global.SisUtils = {
     escapeHtml,
     escapeAttr,
@@ -513,5 +562,6 @@
     validarUrlHttps,
     validarLimitesTexto,
     montarTextoWhatsAppServico,
+    deveBloquearIframe,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

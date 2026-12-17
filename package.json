@@ -1,6 +1,6 @@
 {
   "name": "sisagri-smader",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "private": true,
   "description": "SisAgri / SMADER - frontend vanilla (HTML + CSS + JS) com Supabase e fallback local. Este package.json existe apenas para ferramentas de qualidade; o app nao e compilado.",
   "scripts": {
