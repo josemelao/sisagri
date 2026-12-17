@@ -1063,12 +1063,32 @@ document.addEventListener("DOMContentLoaded", () => {
     return;
   }
 
+  window.SisAuth?.registrarRecuperacao?.();
+  if (window.SisAuth?.emRecuperacao?.()) {
+    initBootScreen();
+    iniciarProgressoBoot("Redefinindo senha", "Validando o link de recuperação...", 8);
+    DB.prepararRecuperacao?.().catch(() => false).then(() => {
+      mostrarGateLogin("");
+      if (bootState.screen) {
+        bootState.screen.classList.add("is-complete");
+        bootState.screen.setAttribute("aria-busy", "false");
+      }
+      finalizarProgressoBoot("Redefinir senha", "Defina sua nova senha para continuar.");
+      hideBootScreen();
+    });
+    return;
+  }
+
   initBootScreen();
   iniciarProgressoBoot("Carregando sistema", "Conectando ao banco e preparando a p\u00e1gina inicial.", 8);
   // dbInit() carrega os dados (localStorage ou dados.js)
   // e s\u00f3 ent\u00e3o renderiza a aplica\u00e7\u00e3o
   dbInit({ escopo: "publico" }).then(async () => {
     setBootProgress(Math.max(bootProgressoAtual, 46), "Dados carregados", "Organizando os m\u00f3dulos e sincronizando as informa\u00e7\u00f5es iniciais.");
+    if (window.SisAuth?.emRecuperacao?.()) {
+      mostrarGateLogin("");
+      return;
+    }
     carregarDados();
     initDate();
     initNavigation();

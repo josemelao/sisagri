@@ -174,6 +174,15 @@ async function fazerLogout() {
 
 // Verifica se já estava logado (sessão ativa)
 document.addEventListener('DOMContentLoaded', () => {
+  window.SisAuth?.registrarRecuperacao?.();
+  if (window.SisAuth?.emRecuperacao?.()) {
+    (async () => {
+      iniciarBootAdmin('Redefinindo senha', 'Validando o link de recuperação...', 8);
+      await DB.prepararRecuperacao?.().catch(() => false);
+      mostrarLogin();
+    })();
+    return;
+  }
   iniciarBootAdmin('Verificando sessão', 'Aguarde um instante para carregar o painel admin.', 8);
   dbInit().then(async () => {
     instalarFeedbackAcoesAdmin();
@@ -202,6 +211,10 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
     window.SisAuth?.registrarRecuperacao?.();
+    if (window.SisAuth?.emRecuperacao?.()) {
+      mostrarLogin();
+      return;
+    }
 
     // Sessao admin sem MFA confirmado: pede o fator antes de abrir o painel.
     if (DB.motivoUltimoAcesso === 'mfa_pendente') {
