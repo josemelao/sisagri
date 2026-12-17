@@ -38,7 +38,7 @@ function cors(origem: string | null): Record<string, string> {
   const permitida = origem && ORIGENS.includes(origem) ? origem : null;
   const headers: Record<string, string> = {
     "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Access-Control-Allow-Headers": "authorization, apikey, content-type",
+    "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
     "Access-Control-Max-Age": "86400",
     Vary: "Origin",
   };
