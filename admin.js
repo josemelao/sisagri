@@ -1618,9 +1618,120 @@ function abrirNovoItemV2(listId, foco) {
   if (foco) setTimeout(() => { const campo = el.querySelector(foco); if (campo) campo.focus(); }, 0);
 }
 
+function _contemId(lista, id) {
+  return Array.isArray(lista) && lista.some((valor) => String(valor) === String(id));
+}
+
+function _rotuloColecao(colecao) {
+  const rotulos = {
+    funcionarios: 'Funcionário',
+    veiculos: 'Veículo',
+    manuais: 'Manual',
+    processos: 'Processo',
+    sistemas: 'Sistema',
+    servicos: 'Serviço',
+    arquivos: 'Arquivo',
+    escalaFerias: 'Férias',
+  };
+  return rotulos[colecao] || colecao;
+}
+
+function _rotuloDependencia(item) {
+  return item?.titulo || item?.nome || item?.funcionario_nome || item?.email || `#${item?.id ?? ''}`;
+}
+
+/** Lista itens de outras colecoes que referenciam `(colecao, id)`. */
+function dependenciasDe(colecao, id) {
+  const deps = [];
+  const get = (nome) => (DB.get ? (DB.get(nome) || []) : []);
+  const mesmo = (valor) => String(valor) === String(id);
+  const add = (nomeColecao, item, detalhe = '') => {
+    deps.push({
+      colecao: nomeColecao,
+      id: item.id,
+      rotulo: `${_rotuloColecao(nomeColecao)} "${_rotuloDependencia(item)}"${detalhe}`,
+    });
+  };
+
+  if (colecao === 'funcionarios') {
+    get('escalaFerias').forEach((item) => {
+      if (mesmo(item?.funcionario_id)) {
+        const nome = item.funcionario_nome || item.nome || '';
+        deps.push({
+          colecao: 'escalaFerias',
+          id: item.id,
+          rotulo: `Férias${nome ? ` de ${nome}` : ''}`,
+        });
+      }
+    });
+    get('veiculos').forEach((item) => {
+      if (_contemId(item?.motorista_ids, id)) add('veiculos', item);
+    });
+  }
+
+  if (colecao === 'arquivos') {
+    get('manuais').forEach((item) => {
+      const docs = Array.isArray(item?.documentos) ? item.documentos : [];
+      if (docs.some((doc) => doc && typeof doc === 'object' && mesmo(doc.arquivo_id))) {
+        add('manuais', item);
+      }
+    });
+    get('veiculos').forEach((item) => {
+      if (_contemId(item?.arquivo_ids, id)) add('veiculos', item);
+    });
+    get('servicos').forEach((item) => {
+      const docs = Array.isArray(item?.documentos) ? item.documentos : [];
+      if (docs.some((doc) => doc && typeof doc === 'object' && mesmo(doc.arquivo_id))) {
+        add('servicos', item);
+      }
+    });
+  }
+
+  if (colecao === 'manuais') {
+    get('processos').forEach((item) => {
+      const etapas = Array.isArray(item?.etapas) ? item.etapas : [];
+      const etapa = etapas.find((e) => _contemId(e?.manuais_ids, id));
+      if (etapa) add('processos', item, etapa.titulo ? ` (etapa "${etapa.titulo}")` : '');
+    });
+    get('sistemas').forEach((item) => {
+      if (_contemId(item?.manuais_ids, id)) add('sistemas', item);
+    });
+    get('servicos').forEach((item) => {
+      if (_contemId(item?.manuais_ids, id)) add('servicos', item);
+    });
+  }
+
+  if (colecao === 'processos') {
+    get('sistemas').forEach((item) => {
+      if (_contemId(item?.processos_ids, id)) add('sistemas', item);
+    });
+    get('servicos').forEach((item) => {
+      if (_contemId(item?.processos_ids, id)) add('servicos', item);
+    });
+  }
+
+  return deps;
+}
+
 function confirmarDelecao(colecao, id, nome, callback) {
   if (!DB.podeExcluir()) {
     toast('Sua conta não tem permissão para excluir.', 'error');
+    return;
+  }
+  const deps = dependenciasDe(colecao, id);
+  if (deps.length) {
+    const itens = deps.map((d) => `<li>${escHtml(d.rotulo)}</li>`).join('');
+    abrirModal(`
+      <h2 class="modal-title">Não é possível excluir</h2>
+      <div class="confirm-box">
+        <p class="confirm-msg"><strong title="${escHtml(nome)}">${escHtml(nome)}</strong> está vinculado a:</p>
+        <ul style="margin:0 0 12px 18px;font-size:.86rem;color:var(--text-secondary)">${itens}</ul>
+        <p class="confirm-msg" style="font-size:.82rem;color:var(--text-muted)">Remova os vínculos antes de excluir.</p>
+        <div class="confirm-actions">
+          <button class="btn btn-primary" data-acao="fechar-modal">Entendi</button>
+        </div>
+      </div>
+    `);
     return;
   }
   abrirModal(`
@@ -2478,7 +2589,7 @@ function formFuncionario(f = {}) {
         <div class="form-group full" style="align-items:center">
           <label>Foto do funcionário</label>
           <div id="foto-preview">${fotoPreview}</div>
-          <input type="file" id="f-foto-file" accept="image/*" style="display:none" data-acao="preview-foto" />
+          <input type="file" id="f-foto-file" accept="${escHtml(window.SisUtils.uploadAceitos('foto'))}" style="display:none" data-acao="preview-foto" />
           <input type="hidden" id="f-foto" value="${escHtml(f.foto||'')}" />
           <input type="hidden" id="f-foto-storage-path" value="${escHtml(f.foto_storage_path||'')}" />
           <input type="hidden" id="f-foto-storage-bucket" value="${escHtml(f.foto_storage_bucket||'')}" />
@@ -2489,7 +2600,7 @@ function formFuncionario(f = {}) {
             </button>
             ${foto ? `<button type="button" class="btn btn-danger btn-sm" data-acao="remover-foto"><i class="ph-bold ph-trash"></i> Remover</button>` : ''}
           </div>
-          <span class="form-hint">JPG, PNG ou WebP. Recomendado: até 500kb.</span>
+          <span class="form-hint">JPG, PNG ou WebP. Máximo 10 MB; recomendado até 500 KB.</span>
         </div>
         <div class="form-group full"><label>Nome completo</label><input id="f-nome" value="${escHtml(f.nome||'')}" /></div>
         <div class="form-group"><label>Matrícula</label><input id="f-matricula" value="${escHtml(f.matricula||'')}" /></div>
@@ -2519,8 +2630,11 @@ function formFuncionario(f = {}) {
 function previewFoto(input) {
   const file = input.files[0];
   if (!file) return;
-  if (file.size > 1024 * 1024) {
-    toast('Imagem muito grande. Use uma imagem menor que 1MB.', 'error');
+  const validacao = window.SisUtils.validarUpload(file, 'foto');
+  if (!validacao.ok) {
+    toast(validacao.erro, 'error');
+    funcionarioFotoUploadPendente = null;
+    input.value = '';
     return;
   }
   funcionarioFotoUploadPendente = file;
@@ -2564,7 +2678,7 @@ async function salvarFuncionario(id) {
       fotoStorageBucketFinal = upload.storage_bucket;
     } catch (error) {
       if (ui) ui.restaurar();
-      mostrarErroSalvar(`Falha no upload: ${error?.message || 'erro desconhecido'}`);
+      mostrarErroSalvar(`Falha no upload: ${window.SisUtils.mensagemErroUpload(error)}`);
       return;
     }
   }
@@ -3044,7 +3158,7 @@ function manualPassoHTML(p = {}, i = 0) {
             <label for="step-imagem-${id}">Imagem (opcional)</label>
             <div class="step-img-row">
               <div class="step-img-preview">${thumb}</div>
-              <input id="step-imagem-${id}" type="file" accept="image/*" data-acao="preview-passo-imagem" />
+              <input id="step-imagem-${id}" type="file" accept="${escHtml(window.SisUtils.uploadAceitos('manualImagem'))}" data-acao="preview-passo-imagem" />
               <input type="hidden" data-campo="imagem" value="${escHtml(imagem)}" />
               <input type="hidden" data-campo="imagem_path" value="${escHtml(imagemPath)}" />
               <input type="hidden" data-campo="imagem_bucket" value="${escHtml(imagemBucket)}" />
@@ -3331,8 +3445,11 @@ function addManualPasso() {
 function previewPassoImagem(input) {
   const file = input.files[0];
   if (!file) return;
-  if (file.size > 1024 * 1024) {
-    toast('Imagem muito grande (máx 1MB)', 'error');
+  const validacao = window.SisUtils.validarUpload(file, 'manualImagem');
+  if (!validacao.ok) {
+    toast(validacao.erro, 'error');
+    input._pendingManualImageFile = null;
+    input.value = '';
     return;
   }
   const step = input.closest('.step');
@@ -3398,7 +3515,7 @@ async function salvarManual(id) {
           imagemStorageBucket = upload.storage_bucket;
         } catch (error) {
           if (ui) ui.restaurar();
-          mostrarErroSalvar(`Falha no upload da imagem: ${error?.message || 'erro desconhecido'}`);
+          mostrarErroSalvar(`Falha no upload da imagem: ${window.SisUtils.mensagemErroUpload(error)}`);
           return;
         }
       }
@@ -3768,7 +3885,7 @@ function formArquivo(a = {}) {
         <div class="form-group full">
           <label>Upload de arquivo <span style="font-weight:400;color:var(--text-muted)">(recomendado)</span></label>
           ${arquivoStatus}
-          <input type="file" id="a-file-input" style="display:none" data-acao="processar-arquivo-upload" />
+          <input type="file" id="a-file-input" accept="${escHtml(window.SisUtils.uploadAceitos('arquivo'))}" style="display:none" data-acao="processar-arquivo-upload" />
           <input type="hidden" id="a-arquivo-data" value="${escHtml(a.arquivo_data || '')}" />
           <input type="hidden" id="a-arquivo-nome" value="${escHtml(nomeArquivoAtual)}" />
           <input type="hidden" id="a-storage-path" value="${escHtml(a.storage_path || '')}" />
@@ -3810,9 +3927,9 @@ function processarArquivoUpload(input) {
   const file = input.files[0];
   if (!file) return;
 
-  const maxMB = 10;
-  if (file.size > maxMB * 1024 * 1024) {
-    toast(`Arquivo muito grande. Máximo ${maxMB}MB.`, 'error');
+  const validacao = window.SisUtils.validarUpload(file, 'arquivo');
+  if (!validacao.ok) {
+    toast(validacao.erro, 'error');
     input.value = '';
     return;
   }
@@ -3879,7 +3996,7 @@ async function salvarArquivo(id) {
       finalStorageBucket = upload.storage_bucket;
     } catch (error) {
       if (ui) ui.restaurar();
-      mostrarErroSalvar(`Falha no upload: ${error?.message || 'erro desconhecido'}`);
+      mostrarErroSalvar(`Falha no upload: ${window.SisUtils.mensagemErroUpload(error)}`);
       return;
     }
   }
