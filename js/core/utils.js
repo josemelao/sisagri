@@ -282,6 +282,100 @@
     return linhas.map(_icsDobrarLinha).join('\r\n') + '\r\n';
   }
 
+  /* ---------- Fase 4.1: uploads (allowlist espelhada no Storage) ---------- */
+  const UPLOAD_MIMES_ARQUIVO = [
+    'application/pdf',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.ms-excel',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/vnd.ms-powerpoint',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    'text/plain',
+    'application/zip',
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+  ];
+  const UPLOAD_MIMES_IMAGEM = ['image/jpeg', 'image/png', 'image/webp'];
+  const UPLOAD_EXT_MIME = {
+    pdf: 'application/pdf',
+    doc: 'application/msword',
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    xls: 'application/vnd.ms-excel',
+    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    ppt: 'application/vnd.ms-powerpoint',
+    pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    txt: 'text/plain',
+    zip: 'application/zip',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    png: 'image/png',
+    webp: 'image/webp',
+  };
+  const UPLOAD_REGRAS = {
+    arquivo: {
+      rotulo: 'Arquivo',
+      maxMB: 10,
+      mimes: UPLOAD_MIMES_ARQUIVO,
+      extensoes: ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'zip', 'jpg', 'jpeg', 'png', 'webp'],
+      formatos: 'PDF, DOC, DOCX, XLS, XLSX, PPT, PPTX, TXT, ZIP, JPG, PNG ou WebP',
+    },
+    foto: {
+      rotulo: 'Imagem',
+      maxMB: 10,
+      mimes: UPLOAD_MIMES_IMAGEM,
+      extensoes: ['jpg', 'jpeg', 'png', 'webp'],
+      formatos: 'JPG, PNG ou WebP',
+    },
+    manualImagem: {
+      rotulo: 'Imagem',
+      maxMB: 10,
+      mimes: UPLOAD_MIMES_IMAGEM,
+      extensoes: ['jpg', 'jpeg', 'png', 'webp'],
+      formatos: 'JPG, PNG ou WebP',
+    },
+  };
+
+  function uploadAceitos(contexto) {
+    const regra = UPLOAD_REGRAS[contexto] || UPLOAD_REGRAS.arquivo;
+    return [...regra.mimes, ...regra.extensoes.map((ext) => `.${ext}`)].join(',');
+  }
+
+  function validarUpload(file, contexto) {
+    const regra = UPLOAD_REGRAS[contexto] || UPLOAD_REGRAS.arquivo;
+    if (!file || typeof file !== 'object' || !file.name) {
+      return { ok: false, erro: `${regra.rotulo} inválido.` };
+    }
+    if (Number(file.size) > regra.maxMB * 1024 * 1024) {
+      return { ok: false, erro: `${regra.rotulo} maior que ${regra.maxMB} MB.` };
+    }
+    const extensao = (/\.([a-z0-9]+)$/i.exec(String(file.name))?.[1] || '').toLowerCase();
+    if (!regra.extensoes.includes(extensao)) {
+      return { ok: false, erro: `${regra.rotulo} não permitido. Formatos aceitos: ${regra.formatos}.` };
+    }
+    const tipo = String(file.type || '').trim().toLowerCase();
+    const generico = !tipo || tipo === 'application/octet-stream';
+    if (!generico && !regra.mimes.includes(tipo)) {
+      return { ok: false, erro: `${regra.rotulo} não permitido. Formatos aceitos: ${regra.formatos}.` };
+    }
+    return { ok: true, mime: generico ? UPLOAD_EXT_MIME[extensao] : tipo };
+  }
+
+  function mensagemErroUpload(error) {
+    const texto = String(error?.message || error || '').trim();
+    if (/mime|not supported|content.?type|invalid.*type/i.test(texto)) {
+      return 'Tipo de arquivo não permitido pelo servidor.';
+    }
+    if (/size|too large|payload|exceeded|maximum allowed/i.test(texto)) {
+      return 'Arquivo maior que o limite permitido (10 MB).';
+    }
+    if (/failed to fetch|network|load failed|fetch/i.test(texto)) {
+      return 'Falha de conexão ao enviar o arquivo.';
+    }
+    return texto || 'Falha no upload.';
+  }
+
   global.SisUtils = {
     escapeHtml,
     escapeAttr,
@@ -295,5 +389,8 @@
     csvCampo,
     montarCSV,
     gerarICS,
+    uploadAceitos,
+    validarUpload,
+    mensagemErroUpload,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

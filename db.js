@@ -63,6 +63,40 @@ function _sanitizeStorageFileName(nome = 'arquivo') {
     .replace(/^-|-$/g, '') || 'arquivo';
 }
 
+function _validarUploadStorage(file, contexto) {
+  const validar = window.SisUtils?.validarUpload;
+  return typeof validar === 'function' ? validar(file, contexto) : null;
+}
+
+function _prepararUploadStorage(file, contexto) {
+  const validacao = _validarUploadStorage(file, contexto);
+  if (validacao && !validacao.ok) throw new Error(validacao.erro);
+  let arquivo = file;
+  if (
+    validacao?.mime
+    && String(file.type || '').trim().toLowerCase() !== validacao.mime
+    && typeof File === 'function'
+  ) {
+    try {
+      arquivo = new File([file], file.name || 'arquivo', {
+        type: validacao.mime,
+        lastModified: file.lastModified,
+      });
+    } catch {
+      arquivo = file;
+    }
+  }
+  return { validacao, arquivo };
+}
+
+function _erroUploadStorage(error) {
+  const traduzir = window.SisUtils?.mensagemErroUpload;
+  const mensagem = typeof traduzir === 'function'
+    ? traduzir(error)
+    : (error?.message || 'Falha no upload.');
+  return new Error(mensagem);
+}
+
 /* ============================================================
    URL assinada (Bloco 3b parte 2)
    ------------------------------------------------------------
@@ -2258,13 +2292,13 @@ const DB = {
   async uploadArquivoStorage(file) {
     if (!_sb) throw new Error('Supabase indisponivel.');
     if (!file) throw new Error('Arquivo invalido.');
+    const { validacao, arquivo } = _prepararUploadStorage(file, 'arquivo');
     const bucket = STORAGE_CONFIG.ARQUIVOS_BUCKET;
     const path = `arquivos/${Date.now()}-${_sanitizeStorageFileName(file.name)}`;
-    const { error } = await _sb.storage.from(bucket).upload(path, file, {
-      cacheControl: '3600',
-      upsert: false,
-    });
-    if (error) throw error;
+    const opcoes = { cacheControl: '3600', upsert: false };
+    if (validacao?.mime) opcoes.contentType = validacao.mime;
+    const { error } = await _sb.storage.from(bucket).upload(path, arquivo, opcoes);
+    if (error) throw _erroUploadStorage(error);
     return {
       url: '',
       storage_path: path,
@@ -2276,13 +2310,13 @@ const DB = {
   async uploadManualImageStorage(file) {
     if (!_sb) throw new Error('Supabase indisponivel.');
     if (!file) throw new Error('Imagem invalida.');
+    const { validacao, arquivo } = _prepararUploadStorage(file, 'manualImagem');
     const bucket = STORAGE_CONFIG.MANUAIS_IMAGENS_BUCKET;
     const path = `manuais/${Date.now()}-${_sanitizeStorageFileName(file.name || 'imagem')}`;
-    const { error } = await _sb.storage.from(bucket).upload(path, file, {
-      cacheControl: '3600',
-      upsert: false,
-    });
-    if (error) throw error;
+    const opcoes = { cacheControl: '3600', upsert: false };
+    if (validacao?.mime) opcoes.contentType = validacao.mime;
+    const { error } = await _sb.storage.from(bucket).upload(path, arquivo, opcoes);
+    if (error) throw _erroUploadStorage(error);
     return {
       url: '',
       storage_path: path,
@@ -2293,13 +2327,13 @@ const DB = {
   async uploadFuncionarioFotoStorage(file) {
     if (!_sb) throw new Error('Supabase indisponivel.');
     if (!file) throw new Error('Imagem invalida.');
+    const { validacao, arquivo } = _prepararUploadStorage(file, 'foto');
     const bucket = STORAGE_CONFIG.FUNCIONARIOS_FOTOS_BUCKET;
     const path = `funcionarios/${Date.now()}-${_sanitizeStorageFileName(file.name || 'foto')}`;
-    const { error } = await _sb.storage.from(bucket).upload(path, file, {
-      cacheControl: '3600',
-      upsert: false,
-    });
-    if (error) throw error;
+    const opcoes = { cacheControl: '3600', upsert: false };
+    if (validacao?.mime) opcoes.contentType = validacao.mime;
+    const { error } = await _sb.storage.from(bucket).upload(path, arquivo, opcoes);
+    if (error) throw _erroUploadStorage(error);
     return {
       url: '',
       storage_path: path,
