@@ -570,6 +570,7 @@
     .hoje-item-titulo { font-size: 0.82rem; font-weight: 600; color: var(--text-primary); overflow-wrap: anywhere; }
     .hoje-item-meta { font-size: 0.74rem; color: var(--text-muted); overflow-wrap: anywhere; }
     .hoje-list-item .btn { flex-shrink: 0; }
+.hoje-item-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; flex-shrink: 0; }
     .hoje-empty-box { display: flex; align-items: center; gap: 8px; padding: 4px 0; color: var(--text-muted); }
     .hoje-empty-box i { font-size: 1.1rem; color: var(--accent, #2d6a4f); opacity: .65; }
     .hoje-empty { font-size: 0.8rem; color: var(--text-muted); margin: 0; }

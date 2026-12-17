@@ -214,6 +214,40 @@ async function copiarLinkDetalhe() {
   mostrarAvisoApp(copiado ? "Link copiado" : url);
 }
 
+async function copiarTextoParaWhatsAppServico(id) {
+  const s = getPublishedServicoById(id);
+  if (!s || !window.SisUtils?.montarTextoWhatsAppServico) return;
+  const processo = (s.processos_ids || [])
+    .map((pid) => getPublishedProcessoById(pid))
+    .find(Boolean) || null;
+  const texto = window.SisUtils.montarTextoWhatsAppServico(s, processo);
+  if (!texto) {
+    mostrarAvisoApp("Nenhum texto disponível para este serviço.");
+    return;
+  }
+  let copiado = false;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(texto);
+      copiado = true;
+    }
+  } catch {}
+  if (!copiado) {
+    try {
+      const area = document.createElement("textarea");
+      area.value = texto;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      copiado = document.execCommand && document.execCommand("copy");
+      area.remove();
+    } catch {}
+  }
+  mostrarAvisoApp(copiado ? "Texto copiado para WhatsApp" : "Não foi possível copiar o texto.");
+}
+
 function baixarICSEventoAtual() {
   if (ultimoDetalhe?.tipo !== "evento") return;
   const evento = getPublishedEventoById(ultimoDetalhe.id);
@@ -5226,6 +5260,12 @@ function openServico(id) {
     <div class="detail-name">${escapeHtml(s.nome)}</div>
     <span class="detail-badge" style="background:${escapeAttr(cat.bg)};color:${escapeAttr(cat.fg)}">${escapeHtml(s.categoria)}</span>
 
+    <div class="detail-actions detail-actions--inline">
+      <button type="button" class="detail-action-btn" data-acao="copiar-whatsapp-servico" data-id="${escapeAttr(s.id)}">
+        <i class="ph-bold ph-clipboard-text"></i> Copiar para WhatsApp
+      </button>
+    </div>
+
     <hr class="detail-divider">
     <p class="detail-section-title">Descrição do serviço</p>
     <p class="detail-desc">${escapeHtml(s.descricao)}</p>
@@ -6599,6 +6639,7 @@ const ACOES_CLIQUE = {
   "toggle-historico": () => toggleHistorico(),
   "toggle-pii": () => alternarPii(),
   "copiar-link-detalhe": () => copiarLinkDetalhe(),
+  "copiar-whatsapp-servico": (el) => copiarTextoParaWhatsAppServico(el.dataset.id),
   "baixar-ics-evento": () => baixarICSEventoAtual(),
   "ignorar": () => {},
 };

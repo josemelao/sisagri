@@ -1836,6 +1836,27 @@ const AUDITORIA_LIMITE_PADRAO = 1000;
 const AUDITORIA_LIMITE_MAXIMO = 1000;
 const AUDITORIA_DATA_ISO = /^\d{4}-\d{2}-\d{2}$/;
 
+/* ---- Fase 5.1: revisao periodica de conteudo (Admin Hoje) ---- */
+const REVISOES_CONTEUDO_TABELAS = [
+  'manuais',
+  'processos',
+  'servicos',
+  'sistemas',
+  'acessoRapido',
+  'veiculos',
+];
+
+function _normalizarRevisaoConteudo(registro) {
+  const item = registro && typeof registro === 'object' ? registro : {};
+  return {
+    tabela: String(item.tabela || ''),
+    registro_id: Number(item.registro_id) || 0,
+    revisado_em: item.revisado_em || '',
+    revisado_por: item.revisado_por || '',
+    revisao_desativada: item.revisao_desativada === true,
+  };
+}
+
 /** Converte `YYYY-MM-DD` no comeco/fim do dia. Valor invalido vira ''. */
 function _limiteDoDiaAuditoria(valor, hora) {
   const texto = typeof valor === 'string' ? valor.trim() : '';
@@ -2241,6 +2262,87 @@ const DB = {
           erro: e?.message || 'Falha ao carregar o historico.',
         };
       }
+    },
+  },
+
+  /* ---- Fase 5.1: revisao periodica de conteudo ---- */
+  revisoes: {
+    tabelas() {
+      return REVISOES_CONTEUDO_TABELAS.slice();
+    },
+
+    async listar() {
+      if (!_sb) {
+        return { ok: false, itens: [], erro: 'Supabase indisponivel: revisoes vem do banco.' };
+      }
+      try {
+        const { data, error } = await _sb
+          .from('revisoes_conteudo')
+          .select('tabela, registro_id, revisado_em, revisado_por, revisao_desativada');
+        if (error) throw error;
+        return {
+          ok: true,
+          itens: (Array.isArray(data) ? data : [])
+            .map(_normalizarRevisaoConteudo)
+            .filter((item) => REVISOES_CONTEUDO_TABELAS.includes(item.tabela)),
+          erro: '',
+        };
+      } catch (e) {
+        return {
+          ok: false,
+          itens: [],
+          erro: e?.message || 'Falha ao carregar as revisoes.',
+        };
+      }
+    },
+
+    async _salvar(tabela, registroId, revisaoDesativada) {
+      const tabelaNorm = String(tabela || '');
+      if (!REVISOES_CONTEUDO_TABELAS.includes(tabelaNorm)) {
+        return { ok: false, erro: 'Colecao invalida para revisao.' };
+      }
+      const id = Number(registroId);
+      if (!Number.isFinite(id) || id <= 0) {
+        return { ok: false, erro: 'Registro invalido.' };
+      }
+      if (!_sb) {
+        return { ok: false, erro: 'Supabase indisponivel: revisoes vem do banco.' };
+      }
+      try {
+        const agora = new Date().toISOString();
+        const payload = {
+          tabela: tabelaNorm,
+          registro_id: id,
+          revisado_em: agora,
+          revisado_por: _usuarioAtual?.email || '',
+          revisao_desativada: revisaoDesativada === true,
+          updated_at: agora,
+        };
+        const { data, error } = await _sb
+          .from('revisoes_conteudo')
+          .upsert(payload, { onConflict: 'tabela,registro_id' })
+          .select('tabela, registro_id, revisado_em, revisado_por, revisao_desativada')
+          .single();
+        if (error) throw error;
+        return { ok: true, item: _normalizarRevisaoConteudo(data || payload), erro: '' };
+      } catch (e) {
+        return {
+          ok: false,
+          erro: e?.message || 'Falha ao salvar a revisao.',
+        };
+      }
+    },
+
+    marcar(tabela, registroId) {
+      return DB.revisoes._salvar(tabela, registroId, false);
+    },
+
+    desativar(tabela, registroId) {
+      return DB.revisoes._salvar(tabela, registroId, true);
+    },
+
+    reativar(tabela, registroId) {
+      return DB.revisoes._salvar(tabela, registroId, false);
     },
   },
 

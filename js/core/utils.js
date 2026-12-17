@@ -446,6 +446,52 @@
     return _validarLimitesValor(dados);
   }
 
+  /* ---------- Fase 5.4: texto resumido do servico para WhatsApp ---------- */
+  function _truncarWhatsApp(valor, max) {
+    const texto = String(valor ?? '').replace(/\s+/g, ' ').trim();
+    if (texto.length <= max) return texto;
+    return `${texto.slice(0, Math.max(0, max - 1)).trimEnd()}…`;
+  }
+
+  function montarTextoWhatsAppServico(servico, processo) {
+    if (!servico || typeof servico !== 'object') return '';
+    const linhas = [];
+    const nome = String(servico.nome || '').trim();
+    if (nome) linhas.push(`*${nome}*`);
+    const descricao = _truncarWhatsApp(servico.descricao, 300);
+    if (descricao) linhas.push(`O que é: ${descricao}`);
+    const publico = _truncarWhatsApp(servico.publico, 160);
+    if (publico) linhas.push(`Público-alvo: ${publico}`);
+
+    const docs = (Array.isArray(servico.documentos) ? servico.documentos : [])
+      .map((doc) => (doc && typeof doc === 'object' ? doc.nome : doc))
+      .map((nomeDoc) => String(nomeDoc || '').trim())
+      .filter(Boolean)
+      .map((nomeDoc) => `• ${_truncarWhatsApp(nomeDoc, 120)}`);
+    if (docs.length) linhas.push(`Documentos necessários:\n${docs.join('\n')}`);
+
+    const etapas = (Array.isArray(processo?.etapas) ? processo.etapas : [])
+      .map((etapa) => {
+        if (!etapa) return '';
+        if (typeof etapa === 'string') return _truncarWhatsApp(etapa, 140);
+        return _truncarWhatsApp(etapa.titulo || etapa.descricao || '', 140);
+      })
+      .filter(Boolean);
+    if (etapas.length) {
+      linhas.push(`Passo a passo:\n${etapas.map((etapa, i) => `${i + 1}. ${etapa}`).join('\n')}`);
+    } else {
+      const como = _truncarWhatsApp(servico.como_solicitar, 500);
+      if (como) linhas.push(`Como solicitar: ${como}`);
+    }
+
+    const prazo = _truncarWhatsApp(servico.prazo, 120);
+    if (prazo) linhas.push(`Prazo estimado: ${prazo}`);
+
+    const texto = linhas.join('\n\n').trim();
+    if (texto.length <= 1500) return texto;
+    return `${texto.slice(0, 1499).trimEnd()}…`;
+  }
+
   global.SisUtils = {
     escapeHtml,
     escapeAttr,
@@ -466,5 +512,6 @@
     encontrarRegistroDuplicado,
     validarUrlHttps,
     validarLimitesTexto,
+    montarTextoWhatsAppServico,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
