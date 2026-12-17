@@ -88,11 +88,12 @@ test('CSP: supabase-js vendorizado em versao exata nos dois HTMLs', () => {
   for (const arquivo of HTMLS) {
     const tag = lerHtml(arquivo).match(/<script[^>]+src=["']([^"']*supabase-js[^"']*)["'][^>]*>/i);
     assert.ok(tag, `${arquivo}: script do supabase-js nao encontrado`);
-    assert.equal(tag[1], SUPABASE_LOCAL, `${arquivo}: supabase-js deve ser local`);
-    assert.match(tag[1], /supabase-js-\d+\.\d+\.\d+\.js$/, `${arquivo}: versao do supabase-js nao esta fixa`);
+    const srcSemQuery = tag[1].split('?')[0];
+    assert.equal(srcSemQuery, SUPABASE_LOCAL, `${arquivo}: supabase-js deve ser local`);
+    assert.match(srcSemQuery, /supabase-js-\d+\.\d+\.\d+\.js$/, `${arquivo}: versao do supabase-js nao esta fixa`);
     assert.doesNotMatch(tag[0], /https?:\/\//, `${arquivo}: script do supabase-js ainda aponta para CDN`);
 
-    origens.set(arquivo, tag[1]);
+    origens.set(arquivo, srcSemQuery);
   }
 
   assert.equal(

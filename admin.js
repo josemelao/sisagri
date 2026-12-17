@@ -1142,7 +1142,36 @@ function toast(msg, tipo = 'success') {
  * Em falha mostra o motivo real e mantem os dados na tela (nada de "salvo"
  * otimista).
  */
+const CAMPOS_DUPLICIDADE = {
+  avisos: 'titulo',
+  manuais: 'titulo',
+  processos: 'titulo',
+  sistemas: 'nome',
+  servicos: 'nome',
+  agendaEventos: 'titulo',
+  arquivos: 'nome',
+};
+
 async function salvarComFeedback(colecao, id, dados, opcoes = {}) {
+  const erroLimite = window.SisUtils?.validarLimitesTexto?.(dados);
+  if (erroLimite) {
+    const mensagem = `Não foi possível salvar: ${erroLimite}`;
+    if (typeof opcoes.aoErro === 'function') opcoes.aoErro(mensagem);
+    else toast(mensagem, 'error');
+    return false;
+  }
+  const campoDup = CAMPOS_DUPLICIDADE[colecao];
+  if (campoDup && dados && typeof dados[campoDup] === 'string') {
+    const itens = DB.get ? DB.get(colecao) : [];
+    const dup = window.SisUtils?.encontrarRegistroDuplicado?.(itens, id, dados[campoDup], campoDup);
+    if (dup) {
+      const nomeDup = dup[campoDup] || dados[campoDup];
+      const confirmar = typeof window.confirm === 'function' ? window.confirm : () => true;
+      if (!confirmar(`Já existe um registro com este nome: "${nomeDup}". Salvar mesmo assim?`)) {
+        return false;
+      }
+    }
+  }
   try {
     await DB.save(colecao, id, dados);
     // Salvou: o formulario aberto deixa de ter pendencias. Sem isto, o
@@ -1274,6 +1303,47 @@ function validarObrigatorioV2(inputId, mensagem) {
   if (msg) input.setAttribute('aria-describedby', msg.id);
   input.focus();
   return false;
+}
+
+function marcarErroCampoV2(inputId, mensagem) {
+  const input = document.getElementById(inputId);
+  if (!input) return true;
+  const field = input.closest('.field, .form-group');
+  if (!field) {
+    input.focus();
+    return !mensagem;
+  }
+  let msg = field.querySelector('.field-error-msg');
+  if (!msg && mensagem) {
+    msg = document.createElement('span');
+    msg.className = 'field-error-msg';
+    field.appendChild(msg);
+  }
+  if (msg && !msg.id) msg.id = `${inputId}-erro`;
+  if (!mensagem) {
+    field.classList.remove('field-error');
+    input.removeAttribute('aria-invalid');
+    if (msg) input.removeAttribute('aria-describedby');
+    return true;
+  }
+  field.classList.add('field-error');
+  if (msg) msg.textContent = mensagem;
+  input.setAttribute('aria-invalid', 'true');
+  if (msg) input.setAttribute('aria-describedby', msg.id);
+  input.focus();
+  return false;
+}
+
+/** Valida URL https://; mantem valor legado identico ao ja salvo. */
+function validarUrlCampoV2(inputId, urlAtual = '') {
+  const input = document.getElementById(inputId);
+  if (!input) return true;
+  const valor = String(input.value || '').trim();
+  if (!valor) return marcarErroCampoV2(inputId, '');
+  const legado = String(urlAtual || '').trim();
+  if (valor === legado) return marcarErroCampoV2(inputId, '');
+  const erro = window.SisUtils.validarUrlHttps(valor);
+  return marcarErroCampoV2(inputId, erro);
 }
 
 function iniciarSalvamentoV2() {
@@ -2602,7 +2672,7 @@ function formFuncionario(f = {}) {
           </div>
           <span class="form-hint">JPG, PNG ou WebP. Máximo 10 MB; recomendado até 500 KB.</span>
         </div>
-        <div class="form-group full"><label>Nome completo</label><input id="f-nome" value="${escHtml(f.nome||'')}" /></div>
+        <div class="form-group full"><label>Nome completo</label><input id="f-nome" maxlength="500" value="${escHtml(f.nome||'')}" /></div>
         <div class="form-group"><label>Matrícula</label><input id="f-matricula" value="${escHtml(f.matricula||'')}" /></div>
         <div class="form-group"><label>Cargo</label><input id="f-cargo" value="${escHtml(f.cargo||'')}" /></div>
         <div class="form-group"><label>Lotação</label><input id="f-lotacao" value="${escHtml(f.lotacao||f.setor||'')}" /></div>
@@ -2621,7 +2691,7 @@ function formFuncionario(f = {}) {
 
     ${secaoV2('Atribuições', `
       <div class="form-grid">
-        <div class="form-group full"><label>Descrição (o que essa pessoa faz)</label><textarea id="f-descricao">${escHtml(f.descricao||'')}</textarea></div>
+        <div class="form-group full"><label>Descrição (o que essa pessoa faz)</label><textarea id="f-descricao" maxlength="10000">${escHtml(f.descricao||'')}</textarea></div>
       </div>`, 'Opcional')}`,
     publishFooterHTML('funcionario', f), f);
 }
@@ -3152,7 +3222,7 @@ function manualPassoHTML(p = {}, i = 0) {
         <div class="step-content-inner">
           <div class="field">
             <label class="step-rotulo" for="step-texto-${id}">Texto do passo ${i + 1}</label>
-            <textarea id="step-texto-${id}" class="step-texto" rows="2" placeholder="Descreva o passo...">${escHtml(texto)}</textarea>
+            <textarea id="step-texto-${id}" maxlength="10000" class="step-texto" rows="2" placeholder="Descreva o passo...">${escHtml(texto)}</textarea>
           </div>
           <div class="field">
             <label for="step-imagem-${id}">Imagem (opcional)</label>
@@ -3319,12 +3389,12 @@ function formManual(m = {}) {
           <div class="form-section-head"><span class="form-section-title">Identificação</span></div>
           <div class="field field-primary">
             <label for="m-titulo">Título</label>
-            <input id="m-titulo" value="${escHtml(m.titulo || '')}" />
+            <input id="m-titulo" maxlength="500" value="${escHtml(m.titulo || '')}" />
             <span class="field-error-msg">Informe o título.</span>
           </div>
           <div class="field">
             <label for="m-categoria">Categoria</label>
-            <input id="m-categoria" list="m-categorias" value="${escHtml(m.categoria || '')}" placeholder="Ex: Administrativo, Técnico..." />
+            <input id="m-categoria" maxlength="500" list="m-categorias" value="${escHtml(m.categoria || '')}" placeholder="Ex: Administrativo, Técnico..." />
             <datalist id="m-categorias">${categorias.map(c => `<option value="${escHtml(c)}"></option>`).join('')}</datalist>
             <span class="hint">Digite livremente ou escolha uma categoria existente.</span>
           </div>
@@ -3359,7 +3429,7 @@ function formManual(m = {}) {
 
         <section class="form-section">
           <div class="form-section-head"><span class="form-section-title">Observações</span></div>
-          <div class="field"><textarea id="m-observacoes" rows="3" aria-label="Observações">${escHtml(m.observacoes || '')}</textarea></div>
+          <div class="field"><textarea id="m-observacoes" maxlength="10000" rows="3" aria-label="Observações">${escHtml(m.observacoes || '')}</textarea></div>
         </section>
       </div>
 
@@ -3674,11 +3744,11 @@ function etapaProcessoHTML(e = {}, i = 0) {
         <div class="step-content-inner">
           <div class="field">
             <label class="step-rotulo" for="etapa-titulo-${id}">Título da etapa ${i + 1}</label>
-            <input id="etapa-titulo-${id}" class="etapa-titulo" value="${escHtml(titulo)}" placeholder="Título da etapa..." />
+            <input id="etapa-titulo-${id}" maxlength="500" class="etapa-titulo" value="${escHtml(titulo)}" placeholder="Título da etapa..." />
           </div>
           <div class="field">
             <label for="etapa-desc-${id}">Descrição (opcional)</label>
-            <textarea id="etapa-desc-${id}" class="etapa-desc" rows="2" placeholder="Descrição da etapa...">${escHtml(descricao)}</textarea>
+            <textarea id="etapa-desc-${id}" maxlength="10000" class="etapa-desc" rows="2" placeholder="Descrição da etapa...">${escHtml(descricao)}</textarea>
           </div>
           <div class="field">
             <label>Manuais vinculados <span style="font-weight:400;color:var(--text-muted)">(opcional)</span></label>
@@ -3716,12 +3786,12 @@ function formProcesso(p = {}) {
           <div class="form-section-head"><span class="form-section-title">Identificação</span></div>
           <div class="field field-primary">
             <label for="p-titulo">Título</label>
-            <input id="p-titulo" value="${escHtml(p.titulo || '')}" />
+            <input id="p-titulo" maxlength="500" value="${escHtml(p.titulo || '')}" />
             <span class="field-error-msg">Informe o título.</span>
           </div>
           <div class="field">
             <label for="p-categoria">Categoria</label>
-            <input id="p-categoria" list="p-categorias" value="${escHtml(p.categoria || '')}" placeholder="Ex: Administrativo, Técnico..." />
+            <input id="p-categoria" maxlength="500" list="p-categorias" value="${escHtml(p.categoria || '')}" placeholder="Ex: Administrativo, Técnico..." />
             <datalist id="p-categorias">${categorias.map(c => `<option value="${escHtml(c)}"></option>`).join('')}</datalist>
             <span class="hint">Digite livremente ou escolha uma categoria existente.</span>
           </div>
@@ -3871,7 +3941,7 @@ function formArquivo(a = {}) {
   const corpo = `
     ${secaoV2('Identificação', `
       <div class="form-grid">
-        <div class="form-group full"><label>Nome de exibição</label><input id="a-nome" value="${escHtml(a.nome||'')}" placeholder="Ex: Manual de Procedimentos" /></div>
+        <div class="form-group full"><label>Nome de exibição</label><input id="a-nome" maxlength="500" value="${escHtml(a.nome||'')}" placeholder="Ex: Manual de Procedimentos" /></div>
         <div class="form-group">
           <label>Tipo</label>
           <select id="a-tipo">
@@ -3899,7 +3969,7 @@ function formArquivo(a = {}) {
 
         <div class="form-group full">
           <label>Ou use URL / Link externo <span style="font-weight:400;color:var(--text-muted)">(Google Drive, etc.)</span></label>
-          <input id="a-url" value="${escHtml(urlAtual)}" placeholder="https://drive.google.com/..." />
+          <input id="a-url" maxlength="500" value="${escHtml(urlAtual)}" placeholder="https://drive.google.com/..." />
           <span class="form-hint">Se um arquivo foi carregado acima, o link externo é ignorado.</span>
         </div>
 
@@ -3975,6 +4045,7 @@ async function salvarArquivo(id) {
   if (!validarObrigatorioV2('a-nome', 'Informe o nome de exibição.')) return;
 
   const existente = id ? DB.getById('arquivos', id) : null;
+  if (!arquivoUploadPendente && !validarUrlCampoV2('a-url', existente?.url || '')) return;
   const removeArquivo = document.getElementById('a-remover-arquivo').value === '1';
   const urlManual = document.getElementById('a-url').value.trim();
   let finalUrl = arquivoUploadPendente ? '' : (urlManual || (removeArquivo ? '' : (existente?.url || '')));
@@ -4443,16 +4514,16 @@ function formSistema(s = {}) {
   return modalV2HTML(`${s.id ? 'Editar' : 'Novo'} Sistema`, `
     ${secaoV2('Identificação', `
       <div class="form-grid">
-        <div class="form-group"><label>Nome (sigla)</label><input id="s-nome" value="${escHtml(s.nome||'')}" /></div>
-        <div class="form-group"><label>Órgão responsável</label><input id="s-orgao" value="${escHtml(s.orgao||'')}" /></div>
-        <div class="form-group full"><label>Nome completo</label><input id="s-nome-completo" value="${escHtml(s.nome_completo||'')}" /></div>
-        <div class="form-group full"><label>URL de acesso</label><input id="s-url" value="${escHtml(s.url||'')}" placeholder="https://..." /></div>
-        <div class="form-group full"><label>Instrução de acesso</label><input id="s-acesso" value="${escHtml(s.acesso||'')}" placeholder="Ex: Login com CPF..." /></div>
+        <div class="form-group"><label>Nome (sigla)</label><input id="s-nome" maxlength="500" value="${escHtml(s.nome||'')}" /></div>
+        <div class="form-group"><label>Órgão responsável</label><input id="s-orgao" maxlength="500" value="${escHtml(s.orgao||'')}" /></div>
+        <div class="form-group full"><label>Nome completo</label><input id="s-nome-completo" maxlength="500" value="${escHtml(s.nome_completo||'')}" /></div>
+        <div class="form-group full"><label>URL de acesso</label><input id="s-url" maxlength="500" value="${escHtml(s.url||'')}" placeholder="https://..." /></div>
+        <div class="form-group full"><label>Instrução de acesso</label><input id="s-acesso" maxlength="500" value="${escHtml(s.acesso||'')}" placeholder="Ex: Login com CPF..." /></div>
       </div>`, 'Sigla, órgão e link')}
 
     ${secaoV2('Descrição', `
       <div class="form-grid">
-        <div class="form-group full"><label>Descrição</label><textarea id="s-descricao">${escHtml(s.descricao||'')}</textarea></div>
+        <div class="form-group full"><label>Descrição</label><textarea id="s-descricao" maxlength="10000">${escHtml(s.descricao||'')}</textarea></div>
       </div>`, 'O que o sistema faz')}
 
     ${secaoV2('Aparência', `
@@ -4519,6 +4590,7 @@ async function salvarSistema(id) {
     publish_status: getModalPublishStatus(),
   };
   if (!validarObrigatorioV2('s-nome', 'Informe o nome (sigla) do sistema.')) return;
+  if (!validarUrlCampoV2('s-url', id ? (DB.getById('sistemas', id)?.url || '') : '')) return;
   if (!(await salvarComFeedback('sistemas', id, dados))) return;
   fecharModal(); toast('Sistema salvo.'); renderSistemas();
 }
@@ -4583,14 +4655,14 @@ function formServico(s = {}) {
   return modalV2HTML(`${s.id ? 'Editar' : 'Novo'} Serviço`, `
     ${secaoV2('Identificação', `
       <div class="form-grid">
-        <div class="form-group full"><label>Nome</label><input id="sv-nome" value="${escHtml(s.nome||'')}" /></div>
+        <div class="form-group full"><label>Nome</label><input id="sv-nome" maxlength="500" value="${escHtml(s.nome||'')}" /></div>
         <div class="form-group">
           <label>Categoria</label>
           <select id="sv-categoria" data-acao="toggle-servico-categoria">${SERVICO_CATEGORIAS_PADRAO.map(c => `<option ${categoriaSelect === c ? 'selected' : ''}>${c}</option>`).join('')}</select>
         </div>
         <div class="form-group" id="sv-categoria-outra-wrap" style="display:${categoriaSelect === 'Outro' ? 'flex' : 'none'};flex-direction:column">
           <label>Qual categoria?</label>
-          <input id="sv-categoria-outra" value="${escHtml(categoriaOutra)}" placeholder="Digite a categoria personalizada" ${categoriaSelect === 'Outro' ? '' : 'disabled'} />
+          <input id="sv-categoria-outra" maxlength="500" value="${escHtml(categoriaOutra)}" placeholder="Digite a categoria personalizada" ${categoriaSelect === 'Outro' ? '' : 'disabled'} />
         </div>
       </div>`, 'Nome e categoria do serviço')}
 
@@ -4604,9 +4676,9 @@ function formServico(s = {}) {
 
     ${secaoV2('Conteúdo', `
       <div class="form-grid">
-        <div class="form-group full"><label>Descrição</label><textarea id="sv-descricao">${escHtml(s.descricao||'')}</textarea></div>
-        <div class="form-group full"><label>Público-alvo</label><input id="sv-publico" value="${escHtml(s.publico||'')}" /></div>
-        <div class="form-group full"><label>Como solicitar</label><textarea id="sv-como">${escHtml(s.como_solicitar||'')}</textarea></div>
+        <div class="form-group full"><label>Descrição</label><textarea id="sv-descricao" maxlength="10000">${escHtml(s.descricao||'')}</textarea></div>
+        <div class="form-group full"><label>Público-alvo</label><input id="sv-publico" maxlength="500" value="${escHtml(s.publico||'')}" /></div>
+        <div class="form-group full"><label>Como solicitar</label><textarea id="sv-como" maxlength="10000">${escHtml(s.como_solicitar||'')}</textarea></div>
       </div>`, 'O que é e como pedir')}
 
     ${secaoV2('Documentos', `
@@ -4634,8 +4706,8 @@ function formServico(s = {}) {
 
     ${secaoV2('Prazos e observações', `
       <div class="form-grid">
-        <div class="form-group full"><label>Prazo estimado</label><input id="sv-prazo" value="${escHtml(s.prazo||'')}" /></div>
-        <div class="form-group full"><label>Observações</label><textarea id="sv-obs">${escHtml(s.obs||'')}</textarea></div>
+        <div class="form-group full"><label>Prazo estimado</label><input id="sv-prazo" maxlength="500" value="${escHtml(s.prazo||'')}" /></div>
+        <div class="form-group full"><label>Observações</label><textarea id="sv-obs" maxlength="10000">${escHtml(s.obs||'')}</textarea></div>
       </div>`, 'Opcional')}`,
     publishFooterHTML('servico', s), s);
 }
@@ -4741,19 +4813,19 @@ function formAviso(a = {}) {
   return modalV2HTML(`${a.id ? 'Editar' : 'Novo'} Aviso`, `
     ${secaoV2('Identificação', `
       <div class="form-grid">
-        <div class="form-group full"><label>Título</label><input id="av-titulo" value="${escHtml(a.titulo||'')}" /></div>
+        <div class="form-group full"><label>Título</label><input id="av-titulo" maxlength="500" value="${escHtml(a.titulo||'')}" /></div>
         <div class="form-group">
           <label>Tipo</label>
           <select id="av-tipo">
             ${['aviso','urgente','comunicado'].map(t=>`<option ${(a.tipo||'')=== t?'selected':''}>${t}</option>`).join('')}
           </select>
         </div>
-        <div class="form-group"><label>Local</label><input id="av-local" value="${escHtml(a.local||'')}" /></div>
+        <div class="form-group"><label>Local</label><input id="av-local" maxlength="500" value="${escHtml(a.local||'')}" /></div>
       </div>`, 'Título, tipo e local')}
 
     ${secaoV2('Mensagem', `
       <div class="form-grid">
-        <div class="form-group full"><label>Descrição</label><textarea id="av-desc">${escHtml(a.desc||a.descricao||'')}</textarea></div>
+        <div class="form-group full"><label>Descrição</label><textarea id="av-desc" maxlength="10000">${escHtml(a.desc||a.descricao||'')}</textarea></div>
       </div>`, 'Texto exibido no app')}`,
     publishFooterHTML('aviso', a), a);
 }
@@ -4838,12 +4910,12 @@ function formEvento(e = {}) {
   return modalV2HTML(`${e.id ? 'Editar' : 'Novo'} Evento`, `
     ${secaoV2('Identificação', `
       <div class="form-grid">
-        <div class="form-group full"><label>Título</label><input id="ev-titulo" value="${escHtml(e.titulo||'')}" /></div>
+        <div class="form-group full"><label>Título</label><input id="ev-titulo" maxlength="500" value="${escHtml(e.titulo||'')}" /></div>
         <div class="form-group">
           <label>Tipo</label>
           <select id="ev-tipo" data-acao="toggle-evento-tipo">${tipos.map(t=>`<option ${(e.tipo||'')=== t?'selected':''}>${t}</option>`).join('')}</select>
         </div>
-        <div class="form-group"><label>Local</label><input id="ev-local" value="${escHtml(e.local||'')}" /></div>
+        <div class="form-group"><label>Local</label><input id="ev-local" maxlength="500" value="${escHtml(e.local||'')}" /></div>
       </div>`, 'Título, tipo e local')}
 
     ${secaoV2('Período', `
@@ -4859,7 +4931,7 @@ function formEvento(e = {}) {
 
     ${secaoV2('Descrição', `
       <div class="form-grid">
-        <div class="form-group full"><label>Descrição</label><textarea id="ev-desc">${escHtml(e.desc||e.descricao||'')}</textarea></div>
+        <div class="form-group full"><label>Descrição</label><textarea id="ev-desc" maxlength="10000">${escHtml(e.desc||e.descricao||'')}</textarea></div>
       </div>`, 'Opcional')}`,
     publishFooterHTML('evento', e), e);
 }
@@ -5110,8 +5182,8 @@ function formAcesso(a = {}) {
   return modalV2HTML(`${a.id ? 'Editar' : 'Novo'} Acesso Rápido`, `
     ${secaoV2('Identificação', `
       <div class="form-grid">
-        <div class="form-group full"><label>Título</label><input id="ac-titulo" value="${escHtml(a.titulo||'')}" /></div>
-        <div class="form-group full"><label>URL</label><input id="ac-url" value="${escHtml(a.url||'')}" placeholder="https://..." /></div>
+        <div class="form-group full"><label>Título</label><input id="ac-titulo" maxlength="500" value="${escHtml(a.titulo||'')}" /></div>
+        <div class="form-group full"><label>URL</label><input id="ac-url" maxlength="500" value="${escHtml(a.url||'')}" placeholder="https://..." /></div>
       </div>`, 'Como o atalho aparece no app')}
 
     ${secaoV2('Aparência', `
@@ -5138,6 +5210,7 @@ async function salvarAcesso(id) {
     publish_status: getModalPublishStatus(),
   };
   if (!validarObrigatorioV2('ac-titulo', 'Informe o título do atalho.')) return;
+  if (!validarUrlCampoV2('ac-url', id ? (DB.getById('acessoRapido', id)?.url || '') : '')) return;
   if (!(await salvarComFeedback('acessoRapido', id, dados))) return;
   fecharModal(); toast('Acesso rápido salvo.'); renderAcessoRapido();
 }

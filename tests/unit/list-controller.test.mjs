@@ -276,8 +276,8 @@ test('pageSize invalido cai no padrao de 12', () => {
 
 test('admin.html carrega o controlador antes do admin.js', () => {
   const html = fs.readFileSync(new URL('../../admin.html', import.meta.url), 'utf8');
-  const posControlador = html.indexOf('src="js/admin/list-controller.js"');
-  const posAdmin = html.indexOf('src="admin.js"');
+  const posControlador = html.indexOf('src="js/admin/list-controller.js');
+  const posAdmin = html.indexOf('src="admin.js');
 
   assert.ok(posControlador > 0, 'admin.html deve carregar js/admin/list-controller.js');
   assert.ok(posAdmin > posControlador, 'o controlador deve ser carregado antes de admin.js');

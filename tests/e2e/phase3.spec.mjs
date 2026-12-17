@@ -6,14 +6,14 @@
 /* global navigateTo, closeDetail */
 import fs from 'node:fs';
 import { test, expect } from '@playwright/test';
-import { entrarIndex, entrarAdmin, TEM_CREDENCIAIS } from './helpers/auth.mjs';
+import { entrarIndex, entrarAdmin, TEM_CREDENCIAIS, TEM_CREDENCIAIS_INDEX } from './helpers/auth.mjs';
 
 async function esperarBoot(page) {
   await expect(page.locator('#boot-screen')).toHaveClass(/is-hidden/, { timeout: 30_000 });
 }
 
 test.describe('fase 3 — index', () => {
-  test.skip(!TEM_CREDENCIAIS, 'defina SISAGRI_ADMIN_EMAIL/SISAGRI_ADMIN_PASSWORD');
+  test.skip(!TEM_CREDENCIAIS_INDEX, 'defina SISAGRI_CONSULTA_* ou SISAGRI_ADMIN_*');
 
   test('1. saudacao, palette Ctrl+K e foco de volta', async ({ page }) => {
     await entrarIndex(page, test);
