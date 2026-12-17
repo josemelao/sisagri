@@ -80,12 +80,15 @@ test('validarPeriodoEvento bloqueia data/hora final anterior', async () => {
   assert.equal(validar({ tipo: 'prazo', data_fim: '2026-12-16' }), '');
 });
 
-test('calcularResumoHoje agrupa rascunhos, desatualizados, proximos e ferias', async () => {
+test('calcularResumoHoje agrupa rascunhos, revisao, proximos e ferias', async () => {
   const h = await montar({
     avisos: [
       { id: 1, titulo: 'Rascunho novo', publish_status: 'draft', updated_at: '2026-12-10T00:00:00Z' },
-      { id: 2, titulo: 'Publicado antigo', publish_status: 'published', updated_at: '2025-01-01T00:00:00Z' },
-      { id: 3, titulo: 'Publicado sem data', publish_status: 'published' },
+      { id: 2, titulo: 'Aviso antigo', publish_status: 'published', updated_at: '2025-01-01T00:00:00Z' },
+    ],
+    manuais: [
+      { id: 3, titulo: 'Manual antigo', publish_status: 'published', updated_at: '2025-01-01T00:00:00Z' },
+      { id: 4, titulo: 'Manual sem data', publish_status: 'published' },
     ],
     agendaEventos: [
       { id: 10, titulo: 'Hoje', data: '2026-12-15', hora: '09:00', updated_at: '2026-12-10T00:00:00Z', publish_status: 'published' },
@@ -98,7 +101,8 @@ test('calcularResumoHoje agrupa rascunhos, desatualizados, proximos e ferias', a
   const resumo = h.get('calcularResumoHoje')(new Date(2026, 11, 15, 10, 0, 0));
 
   assert.equal(resumo.rascunhos.some((r) => r.titulo === 'Rascunho novo'), true);
-  assert.equal(resumo.desatualizados.some((r) => r.titulo === 'Publicado antigo'), true);
+  assert.equal(resumo.desatualizados.some((r) => r.titulo === 'Manual antigo'), true);
+  assert.equal(resumo.desatualizados.some((r) => r.titulo === 'Aviso antigo'), false);
   assert.equal(resumo.semData, 1);
   assert.equal(resumo.proximos7.length, 1);
   assert.equal(resumo.proximos7[0].titulo, 'Hoje');

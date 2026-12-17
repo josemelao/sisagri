@@ -591,7 +591,11 @@ const HOJE_COLECOES = [
   { key: 'infoMunicipio', label: 'Município' },
   { key: 'infoOrgaos', label: 'Órgãos Externos' },
 ];
+const HOJE_REVISAO_COLECOES = new Set([
+  'manuais', 'processos', 'servicos', 'sistemas', 'acessoRapido', 'veiculos',
+]);
 let overviewRenderSeq = 0;
+let _revisoesConteudoCache = null;
 
 function registroRotulo(registro) {
   if (!registro || typeof registro !== 'object') return 'Registro';
@@ -671,32 +675,50 @@ function classificarCadastroIncompleto(colecao, registro) {
   return regras;
 }
 
-function calcularResumoHoje(agora = new Date()) {
+function calcularResumoHoje(agora = new Date(), revisoes = []) {
   const rascunhos = [];
   const desatualizados = [];
   const incompletos = [];
   const proximos7 = [];
   const feriasHoje = [];
+  const revisoesDesativadas = [];
   let semData = 0;
   const limiteMs = agora.getTime() - 180 * 24 * 60 * 60 * 1000;
+  const revisoesMap = new Map(
+    (Array.isArray(revisoes) ? revisoes : [])
+      .filter((r) => r && typeof r === 'object')
+      .map((r) => [`${r.tabela}:${Number(r.registro_id)}`, r]),
+  );
 
   for (const col of HOJE_COLECOES) {
     const lista = DB.get(col.key);
     for (const item of Array.isArray(lista) ? lista : []) {
-      if (registroEhRascunho(item)) {
+      const rascunho = registroEhRascunho(item);
+      if (rascunho) {
         rascunhos.push({ colecao: col.key, colecaoLabel: col.label, id: item.id, titulo: registroRotulo(item), updated_at: item.updated_at || '' });
       }
       const regras = classificarCadastroIncompleto(col.key, item);
       if (regras.length) {
         incompletos.push({ colecao: col.key, colecaoLabel: col.label, id: item.id, titulo: registroRotulo(item), regras });
       }
-      if (item.updated_at) {
-        const quando = new Date(item.updated_at).getTime();
-        if (!Number.isNaN(quando) && quando < limiteMs) {
-          desatualizados.push({ colecao: col.key, colecaoLabel: col.label, id: item.id, titulo: registroRotulo(item), updated_at: item.updated_at });
+      if (HOJE_REVISAO_COLECOES.has(col.key) && !rascunho) {
+        const base = { colecao: col.key, colecaoLabel: col.label, id: item.id, titulo: registroRotulo(item) };
+        const revisao = revisoesMap.get(`${col.key}:${Number(item.id)}`);
+        if (revisao?.revisao_desativada) {
+          revisoesDesativadas.push(base);
+        } else {
+          const datas = [item.updated_at, revisao?.revisado_em]
+            .map((valor) => new Date(valor).getTime())
+            .filter((valor) => Number.isFinite(valor));
+          if (!datas.length) {
+            semData += 1;
+          } else {
+            const ultima = Math.max(...datas);
+            if (ultima < limiteMs) {
+              desatualizados.push({ ...base, updated_at: new Date(ultima).toISOString() });
+            }
+          }
         }
-      } else if (!registroEhRascunho(item)) {
-        semData += 1;
       }
       if (col.key === 'agendaEventos' && eventoDentroProximos7Dias(item, agora)) proximos7.push(item);
       if (col.key === 'escalaFerias' && feriasAtivasHoje(item, agora)) feriasHoje.push(item);
@@ -704,7 +726,7 @@ function calcularResumoHoje(agora = new Date()) {
   }
   proximos7.sort((a, b) => String(a.data + (a.hora || '')).localeCompare(String(b.data + (b.hora || ''))));
   desatualizados.sort((a, b) => String(a.updated_at).localeCompare(String(b.updated_at)));
-  return { rascunhos, desatualizados, semData, incompletos, proximos7, feriasHoje };
+  return { rascunhos, desatualizados, semData, incompletos, proximos7, feriasHoje, revisoesDesativadas };
 }
 
 function _hojeEl(tag, classe, texto) {
@@ -777,11 +799,17 @@ function _hojeItem(li, titulo, meta, botao) {
   if (botao) li.appendChild(botao);
 }
 
+function _hojeAcoes(...botoes) {
+  const box = _hojeEl('div', 'hoje-item-actions');
+  botoes.filter(Boolean).forEach((botao) => box.appendChild(botao));
+  return box;
+}
+
 function renderOverview() {
   const grid = document.getElementById('overview-grid');
   if (!grid) return;
   const seq = ++overviewRenderSeq;
-  const resumo = calcularResumoHoje(new Date());
+  const resumo = calcularResumoHoje(new Date(), _revisoesConteudoCache || []);
   grid.textContent = '';
   grid.classList.add('overview-grid--hoje');
 
@@ -816,21 +844,33 @@ function renderOverview() {
     if (resumo.rascunhos.length > 5) cardRasc.appendChild(_hojeEl('p', 'hoje-more', `+ ${resumo.rascunhos.length - 5} outro(s)`));
   }
 
-  // 3. Conteúdo desatualizado (> 6 meses)
-  const cardAntigo = criarCard('Conteúdo desatualizado', 'Sem atualização há mais de 6 meses', 'ph-clock-counter-clockwise', resumo.desatualizados.length);
+  // 3. Revisão de conteúdo (> 6 meses, somente coleções periódicas)
+  const cardAntigo = criarCard('Revisão de conteúdo', 'Sem atualização ou revisão há mais de 6 meses', 'ph-clock-counter-clockwise', resumo.desatualizados.length);
   if (!resumo.desatualizados.length) {
-    _hojeVazio(cardAntigo, 'ph-check-circle', 'Nenhum conteúdo desatualizado.');
+    _hojeVazio(cardAntigo, 'ph-check-circle', 'Nenhum conteúdo pendente de revisão.');
   } else {
     const lista = _hojeLista(resumo.desatualizados.slice(0, 5), (li, item) => {
       const data = new Date(item.updated_at);
       const dataTxt = Number.isNaN(data.getTime()) ? item.updated_at : data.toLocaleDateString('pt-BR');
-      _hojeItem(li, item.titulo, `${item.colecaoLabel} · ${dataTxt}`, _hojeBotao('Revisar', 'admin-abrir-secao', { secao: item.colecao }));
+      const acoes = _hojeAcoes(
+        _hojeBotao('Abrir', 'admin-abrir-secao', { secao: item.colecao }),
+        _hojeBotao('Marcar revisado', 'marcar-revisao-conteudo', { tabela: item.colecao, id: item.id }),
+        _hojeBotao('Não revisar', 'desativar-revisao-conteudo', { tabela: item.colecao, id: item.id }),
+      );
+      _hojeItem(li, item.titulo, `${item.colecaoLabel} · ${dataTxt}`, acoes);
     });
-    lista.setAttribute('aria-label', 'Conteúdo desatualizado');
+    lista.setAttribute('aria-label', 'Revisão de conteúdo');
     cardAntigo.appendChild(lista);
+    if (resumo.desatualizados.length > 5) {
+      cardAntigo.appendChild(_hojeEl('p', 'hoje-more', `+ ${resumo.desatualizados.length - 5} outro(s)`));
+    }
   }
   if (resumo.semData > 0) {
-    cardAntigo.appendChild(_hojeEl('p', 'hoje-more', `${resumo.semData} registro(s) sem data de atualização (não avaliados).`));
+    cardAntigo.appendChild(_hojeEl('p', 'hoje-more', `${resumo.semData} registro(s) sem data de atualização/revisão (não avaliados).`));
+  }
+  if (resumo.revisoesDesativadas.length) {
+    cardAntigo.appendChild(_hojeEl('p', 'hoje-more', `${resumo.revisoesDesativadas.length} item(ns) marcados como "não revisar".`));
+    cardAntigo.appendChild(_hojeBotao('Gerenciar revisões desativadas', 'abrir-revisoes-desativadas'));
   }
 
   // 4. Cadastro incompleto
@@ -914,6 +954,91 @@ function renderOverview() {
   } else {
     altBody.textContent = 'Histórico indisponível no momento.';
   }
+
+  // Revisões de conteúdo (5.1): carrega uma vez e repinta a grade se mudar.
+  if (DB.revisoes && typeof DB.revisoes.listar === 'function') {
+    DB.revisoes.listar().then((resposta) => {
+      if (seq !== overviewRenderSeq) return;
+      if (!resposta || !resposta.ok) {
+        if (_revisoesConteudoCache === null) _revisoesConteudoCache = [];
+        return;
+      }
+      const antes = JSON.stringify(_revisoesConteudoCache || []);
+      const depois = JSON.stringify(resposta.itens || []);
+      _revisoesConteudoCache = resposta.itens || [];
+      if (antes !== depois) renderOverview();
+    }).catch(() => {
+      if (_revisoesConteudoCache === null) _revisoesConteudoCache = [];
+    });
+  }
+}
+
+function _atualizarRevisaoCache(item) {
+  if (!item || !item.tabela) return;
+  const lista = Array.isArray(_revisoesConteudoCache) ? _revisoesConteudoCache.slice() : [];
+  const chave = (r) => `${r.tabela}:${Number(r.registro_id)}`;
+  const idx = lista.findIndex((r) => chave(r) === chave(item));
+  if (idx >= 0) lista[idx] = item;
+  else lista.push(item);
+  _revisoesConteudoCache = lista;
+}
+
+async function marcarRevisaoConteudo(tabela, id) {
+  const resposta = await DB.revisoes?.marcar?.(tabela, id);
+  if (!resposta || !resposta.ok) {
+    toast(resposta?.erro || 'Não foi possível marcar como revisado.', 'error');
+    return;
+  }
+  _atualizarRevisaoCache(resposta.item);
+  toast('Conteúdo marcado como revisado.');
+  renderOverview();
+}
+
+async function desativarRevisaoConteudo(tabela, id) {
+  const resposta = await DB.revisoes?.desativar?.(tabela, id);
+  if (!resposta || !resposta.ok) {
+    toast(resposta?.erro || 'Não foi possível dispensar a revisão.', 'error');
+    return;
+  }
+  _atualizarRevisaoCache(resposta.item);
+  toast('Este item não entrará mais no alerta de revisão.');
+  renderOverview();
+}
+
+async function reativarRevisaoConteudo(tabela, id) {
+  const resposta = await DB.revisoes?.reativar?.(tabela, id);
+  if (!resposta || !resposta.ok) {
+    toast(resposta?.erro || 'Não foi possível reativar a revisão.', 'error');
+    return;
+  }
+  _atualizarRevisaoCache(resposta.item);
+  toast('Revisão reativada.');
+  fecharModal();
+  renderOverview();
+}
+
+function abrirRevisoesDesativadas() {
+  const resumo = calcularResumoHoje(new Date(), _revisoesConteudoCache || []);
+  const itens = resumo.revisoesDesativadas || [];
+  if (!itens.length) {
+    toast('Nenhuma revisão desativada.');
+    return;
+  }
+  const linhas = itens.map((item) => `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)">
+      <span style="min-width:0"><strong>${escHtml(item.titulo)}</strong><br><small style="color:var(--text-muted)">${escHtml(item.colecaoLabel)}</small></span>
+      <button type="button" class="btn btn-ghost btn-sm" data-acao="reativar-revisao-conteudo" data-tabela="${escHtml(item.colecao)}" data-id="${escHtml(item.id)}">Reativar</button>
+    </div>`).join('');
+  abrirModal(`
+    <h2 class="modal-title">Revisões desativadas</h2>
+    <div class="confirm-box">
+      <p class="confirm-msg" style="font-size:.85rem;color:var(--text-secondary)">Itens marcados como “não revisar”. Ao reativar, o prazo de 6 meses recomeça.</p>
+      <div style="margin:0 0 12px">${linhas}</div>
+      <div class="confirm-actions">
+        <button class="btn btn-ghost" data-acao="fechar-modal">Fechar</button>
+      </div>
+    </div>
+  `);
 }
 
 /* ============================================================
@@ -5738,6 +5863,10 @@ const SALVAR_MODAL = {
 
 const ACOES_ADMIN_CLIQUE = {
   'admin-abrir-secao': (el) => abrirSecaoAdmin(el.dataset.secao),
+  'marcar-revisao-conteudo': (el) => marcarRevisaoConteudo(el.dataset.tabela, Number(el.dataset.id)),
+  'desativar-revisao-conteudo': (el) => desativarRevisaoConteudo(el.dataset.tabela, Number(el.dataset.id)),
+  'reativar-revisao-conteudo': (el) => reativarRevisaoConteudo(el.dataset.tabela, Number(el.dataset.id)),
+  'abrir-revisoes-desativadas': () => abrirRevisoesDesativadas(),
   'pagina-funcionarios': (el) => mudarPaginaFuncionarios(Number(el.dataset.delta)),
   'novo-funcionario': () => novoFuncionario(),
   'editar-funcionario': (el) => editarFuncionario(Number(el.dataset.id)),

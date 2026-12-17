@@ -136,7 +136,7 @@ test.describe('fase 3 — admin Hoje', () => {
     await entrarAdmin(page, test);
     await expect(page.locator('#overview-grid .hoje-card')).toHaveCount(7);
     const texto = await page.locator('#overview-grid').innerText();
-    for (const titulo of ['Atalhos', 'Rascunhos pendentes', 'Conteúdo desatualizado', 'Cadastro incompleto', 'Próximos 7 dias', 'Equipe de férias hoje', 'Últimas alterações']) {
+    for (const titulo of ['Atalhos', 'Rascunhos pendentes', 'Revisão de conteúdo', 'Cadastro incompleto', 'Próximos 7 dias', 'Equipe de férias hoje', 'Últimas alterações']) {
       expect(texto).toContain(titulo);
     }
     await page.locator('#overview-grid button[data-acao="admin-abrir-secao"][data-secao="auditoria"]').first().click();
