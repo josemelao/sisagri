@@ -36,7 +36,7 @@ const existe = (relativo) => fs.existsSync(path.join(RAIZ, relativo));
 
 function linksDeCss(html) {
   return [...html.matchAll(/<link[^>]+rel="stylesheet"[^>]+href="([^"]+)"/g)].map(
-    (achado) => achado[1]
+    (achado) => achado[1].split('?')[0]
   );
 }
 
