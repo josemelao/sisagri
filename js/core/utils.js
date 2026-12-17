@@ -376,6 +376,76 @@
     return texto || 'Falha no upload.';
   }
 
+  /* ---------- Fase 4.1b: validacoes de formulario ---------- */
+  const CAMPOS_LIMITE_500 = new Set([
+    'titulo', 'nome', 'nome_completo', 'categoria', 'orgao', 'local',
+    'url', 'prazo', 'publico', 'acesso',
+  ]);
+  const CAMPOS_LIMITE_10000 = new Set([
+    'descricao', 'desc', 'observacoes', 'obs', 'como_solicitar', 'texto',
+  ]);
+
+  function normalizarNomeRegistro(valor) {
+    return String(valor ?? '')
+      .trim()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/\s+/g, ' ');
+  }
+
+  function encontrarRegistroDuplicado(itens, idAtual, nome, campo = 'titulo') {
+    const alvo = normalizarNomeRegistro(nome);
+    if (!alvo) return null;
+    const id = Number(idAtual) || 0;
+    return (Array.isArray(itens) ? itens : []).find((item) => {
+      if (!item || typeof item !== 'object') return false;
+      if (id && Number(item.id) === id) return false;
+      return normalizarNomeRegistro(item[campo]) === alvo;
+    }) || null;
+  }
+
+  function validarUrlHttps(valor) {
+    const texto = String(valor ?? '').trim();
+    if (!texto) return '';
+    try {
+      const url = new URL(texto);
+      if (url.protocol === 'https:' && url.hostname) return '';
+    } catch {
+      // cai no retorno padrao abaixo
+    }
+    return 'Informe uma URL https:// válida.';
+  }
+
+  function _validarLimitesValor(valor) {
+    if (Array.isArray(valor)) {
+      for (const item of valor) {
+        const erro = _validarLimitesValor(item);
+        if (erro) return erro;
+      }
+      return '';
+    }
+    if (!valor || typeof valor !== 'object') return '';
+    for (const [chave, v] of Object.entries(valor)) {
+      if (typeof v === 'string') {
+        if (CAMPOS_LIMITE_500.has(chave) && v.length > 500) {
+          return `O campo "${chave}" excede o limite de 500 caracteres.`;
+        }
+        if (CAMPOS_LIMITE_10000.has(chave) && v.length > 10000) {
+          return `O campo "${chave}" excede o limite de 10.000 caracteres.`;
+        }
+      } else {
+        const erro = _validarLimitesValor(v);
+        if (erro) return erro;
+      }
+    }
+    return '';
+  }
+
+  function validarLimitesTexto(dados) {
+    return _validarLimitesValor(dados);
+  }
+
   global.SisUtils = {
     escapeHtml,
     escapeAttr,
@@ -392,5 +462,9 @@
     uploadAceitos,
     validarUpload,
     mensagemErroUpload,
+    normalizarNomeRegistro,
+    encontrarRegistroDuplicado,
+    validarUrlHttps,
+    validarLimitesTexto,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
