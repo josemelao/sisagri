@@ -54,6 +54,23 @@ let _dbStatus = {
 let _salvoEm = null;
 let _bootGeracao = 0;
 
+/* Listeners de auth registrados antes de `_sb` existir (ex.: recuperacao de
+   senha no carregamento da pagina). Sao anexados assim que o cliente nasce. */
+const _authListenersPendentes = [];
+function _ativarListenersAuthPendentes() {
+  if (!_sb?.auth?.onAuthStateChange) return;
+  while (_authListenersPendentes.length) {
+    const item = _authListenersPendentes.shift();
+    if (!item || item.ativo === false) continue;
+    const { data } = _sb.auth.onAuthStateChange((evento, sessao) => {
+      if (item.ativo) item.cb(evento, sessao);
+    });
+    item.unsubscribe = () => {
+      try { data?.subscription?.unsubscribe?.(); } catch { /* ignore */ }
+    };
+  }
+}
+
 function _sanitizeStorageFileName(nome = 'arquivo') {
   return (nome || 'arquivo')
     .normalize('NFD')
@@ -1741,6 +1758,7 @@ async function _initSupabase(escopo = 'admin') {
   _geracaoAuth += 1;
   const geracaoAuth = _geracaoAuth;
   _sb = _createSupabaseClient();
+  _ativarListenersAuthPendentes();
   // Reinit (ex.: apos login) nao pode anunciar fallback antes de tentar
   // carregar: mantem o status atual se a conexao ja estava provada.
   if (_dbStatus.provider !== 'supabase') {
@@ -2756,6 +2774,25 @@ const DB = {
     return DB.papel === 'admin';
   },
 
+  /**
+   * Cria o cliente Supabase sem carregar dados, para processar links de
+   * recuperacao/primeiro acesso (tokens no hash da URL) antes do boot normal.
+   */
+  async prepararRecuperacao() {
+    if (!DB_CONFIG.USE_SUPABASE) return false;
+    if (!_sb) {
+      _sb = _createSupabaseClient();
+      _ativarListenersAuthPendentes();
+    }
+    if (!_sb?.auth?.getSession) return false;
+    try {
+      const { data, error } = await _sb.auth.getSession();
+      return !error && Boolean(data?.session);
+    } catch {
+      return false;
+    }
+  },
+
   /** Tenta fazer login com email e senha */
   async adminLogin(email, senha) {
     if (!_sb) return false;
@@ -2797,7 +2834,15 @@ const DB = {
 
   /** Assina mudancas de sessao. Devolve a funcao de cancelamento. */
   aoMudarSessao(cb) {
-    if (!_sb?.auth?.onAuthStateChange) return () => {};
+    if (typeof cb !== 'function') return () => {};
+    if (!_sb?.auth?.onAuthStateChange) {
+      const item = { cb, ativo: true, unsubscribe: null };
+      _authListenersPendentes.push(item);
+      return () => {
+        item.ativo = false;
+        if (item.unsubscribe) item.unsubscribe();
+      };
+    }
     const { data } = _sb.auth.onAuthStateChange((evento, sessao) => cb(evento, sessao));
     return () => data?.subscription?.unsubscribe?.();
   },

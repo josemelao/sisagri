@@ -113,7 +113,8 @@ Deno.serve(async (req) => {
   try {
     const acao = String(corpo.acao || "");
     const origemSite = SITE_URL;
-    const redirectTo = `${origemSite}/admin.html`;
+    const redirectParaPapel = (papel: string | null | undefined) =>
+      `${origemSite}/${papel === "consulta" ? "index.html" : "admin.html"}`;
 
     if (acao === "listar") {
       const { data: lista, error } = await admin.auth.admin.listUsers({ page: 1, perPage: 200 });
@@ -157,7 +158,7 @@ Deno.serve(async (req) => {
         const { data: recuperacao, error: erroLink } = await admin.auth.admin.generateLink({
           type: "recovery",
           email,
-          options: { redirectTo },
+          options: { redirectTo: redirectParaPapel(papel) },
         });
         if (!erroLink) link = recuperacao?.properties?.action_link ?? "";
       } catch {
@@ -209,10 +210,20 @@ Deno.serve(async (req) => {
     if (acao === "gerar-link") {
       const email = String(corpo.email || "").trim().toLowerCase();
       if (!email) return json({ ok: false, erro: "Informe o e-mail." }, 400, headers);
+      const usuario = await usuarioPorEmail(admin, email);
+      let papelUsuario: string | null = null;
+      if (usuario) {
+        const { data: vinculo } = await admin
+          .from("app_admins")
+          .select("role")
+          .eq("user_id", usuario.id)
+          .maybeSingle();
+        papelUsuario = vinculo?.role ?? null;
+      }
       const { data, error } = await admin.auth.admin.generateLink({
         type: "recovery",
         email,
-        options: { redirectTo },
+        options: { redirectTo: redirectParaPapel(papelUsuario) },
       });
       if (error) throw error;
       return json({ ok: true, link: data?.properties?.action_link ?? "" }, 200, headers);

@@ -12,6 +12,16 @@
   let ultimoRegistro = 0;
   let minutosAtuais = 360;
   let aoExpirarAtual = null;
+  let recoveryPendente = false;
+  let recoveryAberto = false;
+  try {
+    const hashAtual = typeof location !== 'undefined' ? (location.hash || '') : '';
+    const buscaAtual = typeof location !== 'undefined' ? (location.search || '') : '';
+    recoveryPendente = /(?:^|[#&?])type=recovery(?:&|$)/.test(hashAtual)
+      || /(?:^|[?&])type=recovery(?:&|$)/.test(buscaAtual);
+  } catch {
+    recoveryPendente = false;
+  }
 
   function el(id) {
     return document.getElementById(id);
@@ -281,21 +291,48 @@
       const resposta = await DB.definirNovaSenha(input.value);
       if (botao) botao.disabled = false;
       if (!resposta.ok) { erroOverlay(resposta.erro); return; }
+      let papel = '';
+      try {
+        papel = await DB.carregarPapel?.() || '';
+      } catch {
+        papel = '';
+      }
       await DB.sair().catch(() => {});
       sessionStorage.setItem(CHAVE_AVISO, 'Senha alterada. Entre novamente.');
-      location.reload();
+      const emAdmin = /\/admin\.html$/i.test(location.pathname);
+      const destino = emAdmin && papel === 'consulta' ? 'index.html' : location.pathname;
+      location.href = destino;
     };
     setTimeout(() => input?.focus(), 30);
+  }
+
+  function tentarAbrirNovaSenhaRecuperacao() {
+    if (recoveryAberto) return;
+    recoveryAberto = true;
+    recoveryPendente = false;
+    abrirNovaSenha();
+  }
+
+  function emRecuperacao() {
+    return recoveryAberto || recoveryPendente;
   }
 
   function registrarRecuperacao() {
     if (window.__sisRecuperacaoRegistrada) return;
     window.__sisRecuperacaoRegistrada = true;
     DB.aoMudarSessao?.((evento) => {
-      if (evento === 'PASSWORD_RECOVERY') abrirNovaSenha();
+      if (evento === 'PASSWORD_RECOVERY') tentarAbrirNovaSenhaRecuperacao();
     });
-    if (location.hash.includes('type=recovery')) {
-      setTimeout(() => abrirNovaSenha(), 300);
+    if (recoveryPendente) {
+      const abrir = () => {
+        if (recoveryAberto) return;
+        tentarAbrirNovaSenhaRecuperacao();
+      };
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', () => setTimeout(abrir, 0), { once: true });
+      } else {
+        setTimeout(abrir, 0);
+      }
     }
   }
 
@@ -354,6 +391,7 @@
     abrirRecuperacao,
     abrirNovaSenha,
     registrarRecuperacao,
+    emRecuperacao,
     iniciarInatividade,
     pararInatividade,
     consumirAviso,
