@@ -291,7 +291,7 @@ test.describe('app publico', () => {
     expect(await page.evaluate(() => window.__usuarioAtualChamadas)).toBe(0);
     await expect(page.locator('#boot-screen')).toHaveClass(/is-hidden/);
   });
-  test('18. modal de MFA mostra rotulos e campos corretos', async ({ page }) => {
+  test('18. modal de MFA mostra seis caixas e oculta o campo unico', async ({ page }) => {
     await page.goto('/index.html');
     await esperarBoot(page);
     await page.evaluate(() => {
@@ -306,7 +306,83 @@ test.describe('app publico', () => {
     await expect(page.locator('#sis-auth-label')).toHaveText('Codigo do autenticador');
     await expect(page.locator('#sis-auth-label2')).toBeHidden();
     await expect(page.locator('#sis-auth-input2')).toBeHidden();
-    await expect(page.locator('#sis-auth-input')).toHaveAttribute('placeholder', '000000');
+    await expect(page.locator('#sis-auth-input')).toBeHidden();
+    await expect(page.locator('#sis-auth-submit')).toBeHidden();
+    await expect(page.locator('.sis-auth-otp-input')).toHaveCount(6);
+    await expect(page.locator('.sis-auth-otp-input').first()).toBeVisible();
+  });
+
+  test('18b. caixas de MFA avancam ao digitar e voltam no backspace', async ({ page }) => {
+    await page.goto('/index.html');
+    await esperarBoot(page);
+    await page.evaluate(() => {
+      DB.mfaSituacao = async () => ({
+        ok: true, temFator: true, precisaDesafiar: true,
+        fatores: [{ id: 'fator-teste' }],
+      });
+      DB.mfaDesafiarTotp = async () => ({ ok: true });
+      window.SisAuth.abrirMfa('admin', {});
+    });
+    await expect(page.locator('.sis-auth-otp-input')).toHaveCount(6);
+    const caixas = page.locator('.sis-auth-otp-input');
+    await caixas.nth(0).focus();
+    await page.keyboard.type('12');
+    await expect(caixas.nth(0)).toHaveValue('1');
+    await expect(caixas.nth(1)).toHaveValue('2');
+    await expect(caixas.nth(2)).toBeFocused();
+
+    await page.keyboard.press('Backspace');
+    await expect(caixas.nth(1)).toHaveValue('');
+    await expect(caixas.nth(1)).toBeFocused();
+  });
+
+  test('18c. MFA envia o codigo automaticamente ao preencher a sexta caixa', async ({ page }) => {
+    await page.goto('/index.html');
+    await esperarBoot(page);
+    await page.evaluate(() => {
+      DB.mfaSituacao = async () => ({
+        ok: true, temFator: true, precisaDesafiar: true,
+        fatores: [{ id: 'fator-teste' }],
+      });
+      DB.mfaDesafiarTotp = async (_factorId, codigo) => {
+        window.__mfaCodigo = codigo;
+        window.__mfaChamadas = (window.__mfaChamadas || 0) + 1;
+        return { ok: true };
+      };
+      window.SisAuth.abrirMfa('admin', {});
+    });
+    await expect(page.locator('.sis-auth-otp-input')).toHaveCount(6);
+    await page.locator('.sis-auth-otp-input').first().focus();
+    await page.keyboard.type('123456');
+
+    await expect(page.locator('#sis-auth-overlay')).toBeHidden();
+    expect(await page.evaluate(() => window.__mfaCodigo)).toBe('123456');
+    expect(await page.evaluate(() => window.__mfaChamadas)).toBe(1);
+  });
+
+  test('18d. MFA invalido mostra erro, limpa as caixas e foca a primeira', async ({ page }) => {
+    await page.goto('/index.html');
+    await esperarBoot(page);
+    await page.evaluate(() => {
+      DB.mfaSituacao = async () => ({
+        ok: true, temFator: true, precisaDesafiar: true,
+        fatores: [{ id: 'fator-teste' }],
+      });
+      DB.mfaDesafiarTotp = async () => ({ ok: false, erro: 'Codigo invalido.' });
+      window.SisAuth.abrirMfa('admin', {});
+    });
+    await expect(page.locator('.sis-auth-otp-input')).toHaveCount(6);
+    const caixas = page.locator('.sis-auth-otp-input');
+    await caixas.nth(0).focus();
+    await page.keyboard.type('111111');
+
+    await expect(page.locator('#sis-auth-erro')).toBeVisible();
+    await expect(page.locator('#sis-auth-erro')).toHaveText('Codigo invalido.');
+    await expect(page.locator('#sis-auth-overlay')).toBeVisible();
+    for (let i = 0; i < 6; i += 1) {
+      await expect(caixas.nth(i)).toHaveValue('');
+    }
+    await expect(caixas.nth(0)).toBeFocused();
   });
 
 });

@@ -12,6 +12,8 @@
   let ultimoRegistro = 0;
   let minutosAtuais = 360;
   let aoExpirarAtual = null;
+  let geracaoInatividade = 0;
+  let ouvintesAtividade = [];
   let recoveryPendente = false;
   let recoveryAberto = false;
   try {
@@ -42,6 +44,14 @@
         <form id="sis-auth-form">
           <label id="sis-auth-label" for="sis-auth-input">Codigo</label>
           <input id="sis-auth-input" type="text" autocomplete="one-time-code" inputmode="numeric" />
+          <div id="sis-auth-otp" class="sis-auth-otp" role="group" aria-labelledby="sis-auth-label" hidden>
+            <input class="sis-auth-otp-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="one-time-code" aria-label="Digito 1 de 6" />
+            <input class="sis-auth-otp-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" aria-label="Digito 2 de 6" />
+            <input class="sis-auth-otp-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" aria-label="Digito 3 de 6" />
+            <input class="sis-auth-otp-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" aria-label="Digito 4 de 6" />
+            <input class="sis-auth-otp-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" aria-label="Digito 5 de 6" />
+            <input class="sis-auth-otp-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" autocomplete="off" aria-label="Digito 6 de 6" />
+          </div>
           <label id="sis-auth-label2" for="sis-auth-input2" hidden>Confirmar senha</label>
           <input id="sis-auth-input2" type="password" autocomplete="new-password" hidden />
           <p id="sis-auth-erro" role="alert" hidden></p>
@@ -64,6 +74,7 @@
     const erro = el('sis-auth-erro');
     const input = el('sis-auth-input');
     const label = el('sis-auth-label');
+    const otp = el('sis-auth-otp');
     const form = el('sis-auth-form');
     const submit = el('sis-auth-submit');
     const cancel = el('sis-auth-cancel');
@@ -73,6 +84,17 @@
     if (label2) { label2.hidden = true; label2.textContent = 'Confirmar senha'; }
     if (label) { label.hidden = false; label.textContent = 'Codigo'; }
     if (erro) { erro.hidden = true; erro.textContent = ''; }
+    if (otp) {
+      otp.hidden = true;
+      otp.querySelectorAll('.sis-auth-otp-input').forEach((caixa) => {
+        caixa.value = '';
+        caixa.disabled = false;
+        caixa.oninput = null;
+        caixa.onkeydown = null;
+        caixa.onpaste = null;
+        caixa.onfocus = null;
+      });
+    }
     if (input) {
       input.hidden = false;
       input.type = 'text';
@@ -81,7 +103,7 @@
       input.autocomplete = 'one-time-code';
       input.removeAttribute('inputmode');
     }
-    if (submit) { submit.type = 'submit'; submit.disabled = false; submit.onclick = null; }
+    if (submit) { submit.hidden = false; submit.type = 'submit'; submit.disabled = false; submit.onclick = null; }
     if (cancel) { cancel.hidden = false; cancel.onclick = null; }
     form?.reset();
     overlay.hidden = false;
@@ -106,6 +128,146 @@
     if (!erro) return;
     erro.hidden = true;
     erro.textContent = '';
+  }
+
+  function caixasOtp() {
+    const otp = el('sis-auth-otp');
+    return otp ? Array.from(otp.querySelectorAll('.sis-auth-otp-input')) : [];
+  }
+
+  function codigoOtp() {
+    return caixasOtp().map((caixa) => caixa.value).join('');
+  }
+
+  function ativarEntradaOtp(opcoes = {}) {
+    const form = el('sis-auth-form');
+    const input = el('sis-auth-input');
+    const submit = el('sis-auth-submit');
+    const otp = el('sis-auth-otp');
+    const cancelarBtn = el('sis-auth-cancel');
+    const caixas = caixasOtp();
+    if (!otp || caixas.length !== 6) return;
+
+    if (input) input.hidden = true;
+    if (submit) { submit.hidden = true; submit.disabled = false; }
+    otp.hidden = false;
+    caixas.forEach((caixa) => {
+      caixa.value = '';
+      caixa.disabled = false;
+    });
+    let enviando = false;
+
+    const focar = (indice) => {
+      const alvo = caixas[Math.max(0, Math.min(caixas.length - 1, indice))];
+      if (!alvo) return;
+      alvo.focus();
+      if (alvo.value) alvo.select?.();
+    };
+
+    async function enviar() {
+      if (enviando) return;
+      const codigo = codigoOtp();
+      if (codigo.length !== 6) return;
+      limparErro();
+      enviando = true;
+      caixas.forEach((caixa) => { caixa.disabled = true; });
+      let ok = false;
+      try {
+        ok = await opcoes.aoCompletar(codigo);
+      } catch {
+        erroOverlay('Nao foi possivel validar o codigo agora.');
+      }
+      if (ok) return;
+      enviando = false;
+      caixas.forEach((caixa) => {
+        caixa.disabled = false;
+        caixa.value = '';
+      });
+      focar(0);
+    }
+
+    function preencher(digitos, inicio = 0) {
+      const limpos = String(digitos || '').replace(/\D/g, '');
+      if (!limpos) return;
+      let pos = inicio;
+      for (const digito of limpos) {
+        if (pos >= caixas.length) break;
+        caixas[pos].value = digito;
+        pos += 1;
+      }
+      if (pos >= caixas.length) enviar();
+      else focar(pos);
+    }
+
+    caixas.forEach((caixa, indice) => {
+      caixa.oninput = () => {
+        if (enviando) return;
+        limparErro();
+        const digitos = String(caixa.value || '').replace(/\D/g, '');
+        if (!digitos) { caixa.value = ''; return; }
+        if (digitos.length > 1) {
+          caixas.forEach((outra) => { outra.value = ''; });
+          preencher(digitos.slice(0, 6), 0);
+          return;
+        }
+        caixa.value = digitos;
+        if (indice < caixas.length - 1) focar(indice + 1);
+        else enviar();
+      };
+
+      caixa.onkeydown = (evento) => {
+        if (enviando) { evento.preventDefault(); return; }
+        if (evento.key === 'Backspace') {
+          evento.preventDefault();
+          if (caixa.value) {
+            caixa.value = '';
+            if (indice > 0) focar(indice - 1);
+          } else if (indice > 0) {
+            caixas[indice - 1].value = '';
+            focar(indice - 1);
+          }
+          return;
+        }
+        if (evento.key === 'ArrowLeft' && indice > 0) {
+          evento.preventDefault();
+          focar(indice - 1);
+          return;
+        }
+        if (evento.key === 'ArrowRight' && indice < caixas.length - 1) {
+          evento.preventDefault();
+          focar(indice + 1);
+          return;
+        }
+        if (evento.key === 'Enter') {
+          evento.preventDefault();
+          enviar();
+        }
+      };
+
+      caixa.onpaste = (evento) => {
+        if (enviando) return;
+        const texto = evento.clipboardData?.getData?.('text') || '';
+        const digitos = String(texto).replace(/\D/g, '');
+        if (!digitos) return;
+        evento.preventDefault();
+        limparErro();
+        caixas.forEach((outra) => { outra.value = ''; });
+        preencher(digitos.slice(0, 6), 0);
+      };
+
+      caixa.onfocus = () => { if (caixa.value) caixa.select?.(); };
+    });
+
+    if (form) {
+      form.onsubmit = (evento) => {
+        evento.preventDefault();
+        enviar();
+      };
+    }
+    if (cancelarBtn) {
+      cancelarBtn.textContent = 'Sair';
+      cancelarBtn.onclick = () => opcoes.aoCancelar?.();
+    }
   }
 
   function titulo(texto, descricao, submitTexto, cancelarTexto) {
@@ -151,8 +313,6 @@
           'Escaneie o QR code com o aplicativo autenticador e digite o codigo de 6 digitos.'
         );
         el('sis-auth-label').textContent = 'Codigo do autenticador';
-        el('sis-auth-input').placeholder = '000000';
-        el('sis-auth-input').setAttribute('inputmode', 'numeric');
         const qr = el('sis-auth-qr');
         const secret = el('sis-auth-secret');
         if (qr && inscricao.qrCode) { qr.src = inscricao.qrCode; qr.hidden = false; }
@@ -162,28 +322,25 @@
         }
         return await(new Promise((resolve) => {
           const form = el('sis-auth-form');
-          const input = el('sis-auth-input');
           const cancelarBtn = el('sis-auth-cancel');
           const finalizar = (ok) => {
             form.onsubmit = null;
             cancelarBtn.onclick = null;
+            if (ok) pararInatividade();
             fecharOverlay();
             if (!ok) cancelar?.();
             resolve(ok);
           };
-          cancelarBtn.textContent = 'Sair';
-          cancelarBtn.onclick = () => finalizar(false);
-          form.onsubmit = async (event) => {
-            event.preventDefault();
-            limparErro();
-            const botao = el('sis-auth-submit');
-            if (botao) botao.disabled = true;
-            const resposta = await DB.mfaConfirmarTotp(inscricao.factorId, input.value);
-            if (botao) botao.disabled = false;
-            if (!resposta.ok) { erroOverlay(resposta.erro); return; }
-            finalizar(true);
-          };
-          setTimeout(() => input?.focus(), 30);
+          ativarEntradaOtp({
+            aoCancelar: () => finalizar(false),
+            aoCompletar: async (codigo) => {
+              const resposta = await DB.mfaConfirmarTotp(inscricao.factorId, codigo);
+              if (!resposta.ok) { erroOverlay(resposta.erro || 'Codigo invalido.'); return false; }
+              finalizar(true);
+              return true;
+            },
+          });
+          setTimeout(() => caixasOtp()[0]?.focus(), 30);
         }));
       }
       if (!situacao.precisaDesafiar) return true;
@@ -191,32 +348,27 @@
       resetOverlay();
       titulo('Codigo do autenticador', 'Digite o codigo de 6 digitos do aplicativo autenticador.');
       el('sis-auth-label').textContent = 'Codigo do autenticador';
-      el('sis-auth-input').placeholder = '000000';
-      el('sis-auth-input').setAttribute('inputmode', 'numeric');
       return await(new Promise((resolve) => {
         const form = el('sis-auth-form');
-        const input = el('sis-auth-input');
         const cancelarBtn = el('sis-auth-cancel');
         const finalizar = (ok) => {
           form.onsubmit = null;
           cancelarBtn.onclick = null;
+          if (ok) pararInatividade();
           fecharOverlay();
           if (!ok) cancelar?.();
           resolve(ok);
         };
-        cancelarBtn.textContent = 'Sair';
-        cancelarBtn.onclick = () => finalizar(false);
-        form.onsubmit = async (event) => {
-          event.preventDefault();
-          limparErro();
-          const botao = el('sis-auth-submit');
-          if (botao) botao.disabled = true;
-          const resposta = await DB.mfaDesafiarTotp(situacao.fatores?.[0]?.id, input.value);
-          if (botao) botao.disabled = false;
-          if (!resposta.ok) { erroOverlay(resposta.erro || 'Codigo invalido.'); return; }
-          finalizar(true);
-        };
-        setTimeout(() => input?.focus(), 30);
+        ativarEntradaOtp({
+          aoCancelar: () => finalizar(false),
+          aoCompletar: async (codigo) => {
+            const resposta = await DB.mfaDesafiarTotp(situacao.fatores?.[0]?.id, codigo);
+            if (!resposta.ok) { erroOverlay(resposta.erro || 'Codigo invalido.'); return false; }
+            finalizar(true);
+            return true;
+          },
+        });
+        setTimeout(() => caixasOtp()[0]?.focus(), 30);
       }));
     })();
   }
@@ -342,47 +494,73 @@
     return aviso;
   }
 
-  function pararInatividade() {
+  function limparTimerInatividade() {
+    geracaoInatividade += 1;
     if (timerInatividade) clearInterval(timerInatividade);
     timerInatividade = null;
     aoExpirarAtual = null;
+    ouvintesAtividade.forEach(({ evento, fn }) => {
+      try { window.removeEventListener(evento, fn); } catch { /* ambiente parcial */ }
+    });
+    ouvintesAtividade = [];
+  }
+
+  function pararInatividade() {
+    limparTimerInatividade();
+    ultimoRegistro = 0;
     try { localStorage.removeItem(CHAVE_ATIVIDADE); } catch { /* modo privado */ }
   }
 
   function iniciarInatividade(opcoes = {}) {
-    pararInatividade();
+    limparTimerInatividade();
+    const geracao = geracaoInatividade;
     aoExpirarAtual = typeof opcoes.aoExpirar === 'function' ? opcoes.aoExpirar : null;
     const registrar = () => {
       const agora = Date.now();
       if (agora - ultimoRegistro < 15000) return;
       ultimoRegistro = agora;
-      localStorage.setItem(CHAVE_ATIVIDADE, String(agora));
+      try { localStorage.setItem(CHAVE_ATIVIDADE, String(agora)); } catch { /* modo privado */ }
     };
-    registrar();
-    ['pointerdown', 'keydown', 'touchstart', 'focus'].forEach((evento) => {
-      window.addEventListener(evento, registrar, { passive: true });
-    });
-
-    DB.sessaoInatividadeMinutos().then((minutos) => {
-      minutosAtuais = [30, 60, 360].includes(Number(minutos)) ? Number(minutos) : 360;
-      const ultima = Number(localStorage.getItem(CHAVE_ATIVIDADE) || 0);
-      const expirada = ultima > 0 && (Date.now() - ultima) > minutosAtuais * 60000;
-      if (expirada) {
-        expirar();
-        return;
-      }
-      timerInatividade = setInterval(() => {
-        const ultimaAtividade = Number(localStorage.getItem(CHAVE_ATIVIDADE) || ultima || Date.now());
-        if (Date.now() - ultimaAtividade > minutosAtuais * 60000) expirar();
-      }, 30000);
-    });
+    const ligarOuvintes = () => {
+      ['pointerdown', 'keydown', 'touchstart', 'focus'].forEach((evento) => {
+        window.addEventListener(evento, registrar, { passive: true });
+        ouvintesAtividade.push({ evento, fn: registrar });
+      });
+    };
+    return Promise.resolve()
+      .then(() => DB.sessaoInatividadeMinutos())
+      .catch(() => 360)
+      .then((minutos) => {
+        if (geracao !== geracaoInatividade) return true;
+        minutosAtuais = [30, 60, 360].includes(Number(minutos)) ? Number(minutos) : 360;
+        let ultima = 0;
+        try { ultima = Number(localStorage.getItem(CHAVE_ATIVIDADE) || 0); } catch { /* modo privado */ }
+        const expirada = ultima > 0 && (Date.now() - ultima) > minutosAtuais * 60000;
+        if (expirada) {
+          return expirar().then(() => false);
+        }
+        ultimoRegistro = 0;
+        registrar();
+        ligarOuvintes();
+        timerInatividade = setInterval(() => {
+          let ultimaAtividade = Date.now();
+          try {
+            ultimaAtividade = Number(localStorage.getItem(CHAVE_ATIVIDADE) || ultima || Date.now());
+          } catch { /* modo privado */ }
+          if (Date.now() - ultimaAtividade > minutosAtuais * 60000) expirar();
+        }, 30000);
+        return true;
+      });
   }
 
   async function expirar() {
+    const aoExpirar = aoExpirarAtual;
     pararInatividade();
-    sessionStorage.setItem(CHAVE_AVISO, 'Sessao encerrada por inatividade. Entre novamente.');
+    try {
+      sessionStorage.setItem(CHAVE_AVISO, 'Sessao encerrada por inatividade. Entre novamente.');
+    } catch { /* modo privado */ }
     try { await DB.logoutPorInatividade?.(); } catch { /* segue para o reload */ }
-    if (aoExpirarAtual) aoExpirarAtual();
+    if (aoExpirar) aoExpirar();
     else location.reload();
   }
 

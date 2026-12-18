@@ -1148,6 +1148,28 @@ body.sis-auth-open { overflow: hidden; }
 .sis-auth-box #sis-auth-qr[hidden] { display: none; }
 .sis-auth-box #sis-auth-secret { display: block; margin: 10px 0; padding: 8px; border-radius: var(--radius-sm); background: var(--surface-2); font-size: .76rem; word-break: break-all; }
 .sis-auth-box #sis-auth-secret[hidden] { display: none; }
+.sis-auth-box .sis-auth-otp {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin: 12px 0 2px;
+}
+.sis-auth-box .sis-auth-otp[hidden] { display: none !important; }
+.sis-auth-box .sis-auth-otp-input {
+  flex: 1 1 0;
+  width: 100%;
+  min-width: 0;
+  max-width: 46px;
+  height: 54px;
+  padding: 0;
+  text-align: center;
+  font-size: 1.35rem;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0;
+  caret-color: var(--accent);
+}
+.sis-auth-box .sis-auth-otp-input:disabled { opacity: .65; cursor: wait; }
 .sis-auth-box .sis-auth-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; }
 .sis-auth-box button[type="submit"] { padding: 10px 16px; border: 0; border-radius: var(--radius-sm); background: var(--accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
 .sis-auth-box button[type="submit"]:hover { background: var(--accent-hover); }

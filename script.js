@@ -1817,10 +1817,11 @@ async function configurarEntradaAuth() {
     atualizarSeloBanco();
     return;
   }
-  esconderGateLogin();
   if (window.SisAuth?.iniciarInatividade) {
-    window.SisAuth.iniciarInatividade({ aoExpirar: () => location.reload() });
+    const ativa = await window.SisAuth.iniciarInatividade({ aoExpirar: () => location.reload() });
+    if (ativa === false) return;
   }
+  esconderGateLogin();
   atualizarAuthUI();
 }
 
@@ -1916,6 +1917,7 @@ function initAuthPublico() {
         }
       }
 
+      window.SisAuth?.pararInatividade?.();
       await recarregarAposAuth();
       sessaoAtualizada = true;
       form.reset();

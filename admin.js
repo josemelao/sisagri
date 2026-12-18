@@ -128,6 +128,7 @@ async function fazerLogin() {
         return;
       }
       // Recarrega com a sessão ativa para o servidor enxergar rascunhos.
+      window.SisAuth?.pararInatividade?.();
       await dbInit();
       await concluirBootAdmin(inicio, 'Sessão pronta', 'Abrindo o painel administrativo...');
       mostrarAdmin();
@@ -234,9 +235,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     if (await DB.isStaff()) {
+      if (window.SisAuth?.iniciarInatividade) {
+        const ativa = await window.SisAuth.iniciarInatividade({ aoExpirar: () => location.reload() });
+        if (ativa === false) return;
+      }
       mostrarAdmin();
       initAdmin();
-      window.SisAuth?.iniciarInatividade?.({ aoExpirar: () => location.reload() });
       return;
     }
     mostrarLogin();
