@@ -17,7 +17,7 @@
     "check": "npm run check:repo && npm run syntax && npm run lint && npm run guard && npm test"
   },
   "devDependencies": {
-    "@playwright/test": "^1.64.1",
+    "@playwright/test": "^1.66.1",
     "eslint": "^9.0.0",
     "globals": "^15.0.0",
     "pixelmatch": "^8.0.0",
